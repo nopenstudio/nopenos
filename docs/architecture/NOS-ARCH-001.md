@@ -157,3 +157,4 @@ Bu kayıt kod geliştirmesi, yeni aktif Worker, OS/Engine uygulaması, sürüm y
 - [NS-PERF-001](https://github.com/nopenstudio/NopenScript/issues/28)
 - [NopenOS köprü/uyumluluk planı](https://github.com/nopenstudio/NopenScript/issues/19)
 - [Nopen Script CONTROL-001](https://github.com/nopenstudio/NopenScript/issues/20#issuecomment-7443288311)
+- [NOS-ARCH-002 · Norella ve ortak cihaz mimarisi](NOS-ARCH-002.md) — Yerel görüntü protokolü ve cihaz/görüntü yapılandırması konusunda bağlayıcı ek yön; açık teknik ayrıntılar korunur.

@@ -11,4 +11,5 @@ Durum: mimari planlama; üretim geliştirmesi başlamadı.
 
 ## Cihaz deneyleri
 
-- [Nopen Android · NA-004-R2 checkpoint](docs/android/NA-004-R2/CHECKPOINT.md) — SM-T507, Android 10; hibrit boot/vendor ve Super üretimi statik PASS (7 Aralık 2026). Kurtarma yedeği doğrulandı. **PAUSED / NOT FLASH-READY**. NopenOS masaüstü üretiminden ayrı deney.
+- [Nopen Android · NA-004-R2 R3–R5-A güncel checkpoint](docs/android/NA-004-R2/R3-R5A-CHECKPOINT.md) — SM-T507, Android 10; R4-B minimal ARM64 PID 1 fiziksel deney PASS, R5-A imajı statik PASS, fiziksel sonucu bekleniyor. **DIAGNOSTIC / NOT RELEASE-READY**. NopenOS masaüstü üretiminden ayrı deney.
+- [NA-004-R2 tarihsel checkpoint](docs/android/NA-004-R2/CHECKPOINT.md) — R2.3 statik üretim ve önceki durdurma kaydı (7 Aralık 2026).

@@ -1,0 +1,1 @@
+record_id,public_advisory_reference,source_url,published_date,component,decision_class,security_rationale,review_state,fix_provenance,compatibility_evidence,regression_test_evidence,independent_review,accepted_build,notes

@@ -1,6 +1,6 @@
 # Nopdroid / NopenOS · Hibrit mimari yönü
 
-**9 Aralık 2026 · Tasarım tartışması kaydı / PROPOSED IMPLEMENTATION.** Kullanıcının ifade ettiği hedefler aşağıda kaydedilmiştir; uygulanmış ürün veya yeni dondurulmuş teknik sözleşme değildir. [NOS-ARCH-001](../architecture/NOS-ARCH-001.md) ve [NOS-ARCH-002](../architecture/NOS-ARCH-002.md) geçerlidir. Norella yerel görüntü protokolü korunur; Wayland/X11 yalnız olası uyumluluk köprüleridir.
+**9 Aralık 2026 · Tasarım tartışması kaydı / PROPOSED IMPLEMENTATION.** Kullanıcının ifade ettiği hedefler aşağıda kaydedilmiştir; uygulanmış ürün veya yeni dondurulmuş teknik sözleşme değildir. [NOS-ARCH-001](../architecture/NOS-ARCH-001.md) ve [NOS-ARCH-002](../architecture/NOS-ARCH-002.md) geçerlidir. Nopenium yerel görüntü protokolü korunur; Wayland/X11 yalnız olası uyumluluk köprüleridir.
 
 ## Amaç ve sınır
 
@@ -12,7 +12,7 @@ Kullanıcı hedefi: ayrı yürütme ortamları, ortak arayüz, mümkün olan en 
 
 ```mermaid
 flowchart TD
-  UI[Norella / ortak Kabuk]
+  UI[Nopenium / ortak Kabuk]
   A[Android uygulamaları / ART ve Android API]
   L[Linux uygulamaları / uygun ABI]
   N[Nopen uygulamaları / Nopen Runtime]
@@ -35,7 +35,7 @@ Oklar mantıksal bağımlılıkları gösterir, tüm işlemler için merkezi IPC
 - Her platformun kendi Runtime/ABI ve gereken uyumluluk katmanı korunur; CPU mimarisi uyumluysa makine kodu doğrudan yürütülebilir. Emülasyon, container veya farklı ABI ayrıntıları platforma göre seçilir.
 - Tek işlev için mümkün olduğunca tek ortak altyapı: ses, ağ, giriş, güç, depolama, grafik/pencere, bellek ve güvenlik politikaları. Android Binder/ActivityManager, HAL, ART ve framework sözleşmeleri silinemez; köprü ve adaptörlerle eşdeğer davranış gerekir. Kamera, ses, donanım hizmetleri ve güvenlik doğrulaması gerçek servis gerektirebilir.
 - NopenOS API doğrudan Runtime/kütüphane içinde, süreç içi çalışabilen fonksiyonlarda ek daemon gerektirmemeli. Yetki sınırı veya paylaşılan donanım gerekiyorsa mevcut ortak servis kullanılabilir; sıfır servis veya sıfır IPC mutlak vaat değildir.
-- Norella ortak pencere/görüntü/girdi yönetimini hedefler; Android grafik köprüsü, buffer paylaşımı, senkronizasyon, güvenli input odağı ve GPU yolu ayrı tasarım konularıdır.
+- Nopenium ortak pencere/görüntü/girdi yönetimini hedefler; Android grafik köprüsü, buffer paylaşımı, senkronizasyon, güvenli input odağı ve GPU yolu ayrı tasarım konularıdır.
 - Ortak kernel arızası tüm ortamları etkileyebilir. Android ortamının arızası NopenOS'un tamamını durdurmamalı; bunun için süreç izolasyonu ve kontrollü restart doğrulanmalıdır.
 
 ## Runtime: Hosted ve Native
@@ -52,4 +52,4 @@ Enforcing, neverallow, izolasyon, kimlik/izin doğrulaması ve güvenilir günce
 
 Önce cihaz açılışı. Ardından karşılaştırmalı ölçümler: aynı donanım, koşul ve iş yükünde stok Android12, LOS16 ve Nopdroid; PSS/RSS/available RAM, cold/warm launch, kare süreleri p50/p95/p99, enerji, sıcaklık, yeniden başlatma ve kararlılık. Ölçümden önce LineageOS'a üstünlük iddia edilmez.
 
-Açık kararlar: ortak servis API/ABI, Android framework entegrasyon derinliği, Norella köprüleri, host runtime dağıtımı, platform izolasyonu, Android tabanının bakım politikası, bellek bütçeleri. Bu kayıt yeni uygulama görevini veya yayın yetkisini otomatik açmaz.
+Açık kararlar: ortak servis API/ABI, Android framework entegrasyon derinliği, Nopenium köprüleri, host runtime dağıtımı, platform izolasyonu, Android tabanının bakım politikası, bellek bütçeleri. Bu kayıt yeni uygulama görevini veya yayın yetkisini otomatik açmaz.

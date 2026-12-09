@@ -28,6 +28,11 @@ Samsung Galaxy Tab A7 LTE **SM-T507** (LineageOS ortak gta4l kimliği recovery'd
 
 9 Aralık itibarıyla yerel dosyaların halen mevcut olduğu yeniden kontrol edilmedi. Önce yerel envanter/hash, gerekirse yeniden edinim. Drive'da Nopen Studio/Nopen Android klasöründeki firmware-inventory.json, source-inventory.json, NA-001-stock-q.txt ve NA-001-link-audit.json önceki arşivlerdir; ilgili klasörde ROM imajı görülmedi. Üç referans ayrı tutulur: Q stok ve AOSP10, S stok donanım referansı, LOS16 kernel/modül kaynağı. Stok ROM'dan firmware, HAL, init, VINTF, SELinux, DTB/DTBO, modül ve bölüm yapısı çıkarılabilir; ikili sürücüler kaynak kodu değildir. Q/S modülleri LOS kernelinde otomatik uyumlu değildir. Android 12 HAL'leri Q ile körlemesine karıştırılmaz. BL/CP/TEE/PIT/EFS/rollback korumasına dokunulmaz. İlk iş salt okunur karşılaştırmadır.
 
+
+## Güncel checkpoint · 9 Aralık 2026, gece
+
+[R5-ABGH checkpoint](NA-004-R5ABGH-CHECKPOINT.md) ve [yeniden kullanılabilir salt okunur denetim araçları](scripts/na004-audit/README.md). R5-AB fiziksel boot gözleminde init yaklaşık 5,67 saniyede sona erdi; BinderFS uyumsuzluğu hipotezi için çevrimdışı R5-ABGH adayı hazır. Fiziksel test yapılmadı. AVB hashtree FAIL, cihaz güven zinciri BLOCKED, SELinux farkı 37/38 (allowxperm eksik). Sonraki aşama 45D/45G; aşağıdaki eski R5 planı tarihsel olarak korunmuştur.
+
 ## Sonraki aşama: R5 (önerilen NOPEN SECURITY INTEGRATION)
 
 1. Kullanılan Android 10 CIL politikasını ve gerçek kernel kaynak revizyonunu doğrula.

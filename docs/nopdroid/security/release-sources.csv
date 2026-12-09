@@ -1,0 +1,12 @@
+version,channel,source_url,review_state
+10,stable,https://source.android.com/docs/security/bulletin/android-10,SOURCE_LOCATED
+11,stable,https://source.android.com/docs/security/bulletin/android-11,SOURCE_LOCATED
+12,stable,https://source.android.com/docs/security/bulletin/android-12,SOURCE_LOCATED
+13,stable,https://source.android.com/docs/security/bulletin/android-13,SOURCE_LOCATED
+14,stable,https://source.android.com/docs/security/bulletin/android-14,SOURCE_LOCATED
+15,stable,https://source.android.com/docs/security/bulletin/android-15,SOURCE_LOCATED
+16,stable,https://source.android.com/docs/security/bulletin/android-16,SOURCE_LOCATED
+17,stable,https://source.android.com/docs/security/bulletin/android-17,SOURCE_LOCATED
+16 QPR2,stable,https://source.android.com/docs/security/bulletin/android-16-qpr2,SOURCE_LOCATED
+17 QPR2,stable,https://source.android.com/docs/security/bulletin/android-17-qpr2,SOURCE_LOCATED
+18 Beta 1,preview,https://developer.android.com/about/versions/18/release-notes,PREVIEW_ONLY

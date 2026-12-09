@@ -42,3 +42,7 @@ Samsung Galaxy Tab A7 LTE **SM-T507** (LineageOS ortak gta4l kimliği recovery'd
 5. Android'i ayağa kaldır, sonra güvenlik borcunu ve performansı ölçüp gider.
 
 Mevcut cihazı veya arşivi değiştiren bir fiziksel işlem bu kayıt kapsamında yapılmadı. Kullanıcı terminali ve önceki kayıtlar kaynak; yerel imajlar GitHub ajanı tarafından okunmadı. Ham firmware, özel loglar ve cihaz kimlikleri paylaşılmaz.
+
+## NPSR güvenlik yama sicili
+
+[NPSR-001](security/README.md): Android 10–18 kaynak indeksi, 88 aylık inceleme takvimi ve güvenlik/ürün politikası ayrımı. İlk kayıt; CVE bazında inceleme ve backport henüz tamamlanmadı. NA-004 fiziksel dağıtım kapılarını değiştirmez.

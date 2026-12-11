@@ -165,3 +165,7 @@ Terimler: Binder Android IPC mekanizması; BinderFS aygıtları sunan dosya sist
 | NKA-047R1 | — | PENDING |
 
 Saatler rapor dosyası adlarından alınmıştır; tamamlanma saati olarak yorumlanmamalıdır. NKA-001–039 tarihsel özetlerinin bütün ham kayıtları yeniden incelenmedi. Bu commit ikili, firmware, ham özel log, cihaz seri numarası, kişisel dosya yolu, özel anahtar veya uygulanabilir dağıtım betiği içermez. Yerel raporların kişisel veriden arındırılmış kanıt paketleri ve sürümlenmiş kaynak yamaları ayrıca arşivlenmelidir. Bu doküman tek başına bağımsız bir yeniden üretim paketi değildir.
+
+## 10. NKA-047R1 ek sonuç (11 Aralık 2026)
+
+15:00:08 raporu sonradan incelendi. INCREMENTAL_DIRECTORY_DELTA_PASS_OFFLINE, exit 0, 2,0 s. NKA-044 → NKA-047: 4 kaldırılan/2 eklenen sembolik kuralın değişim evreni 947 tuple; koşulsuz somut fark yalnız 467 dir:search eklemesi, 0 kaldırma. Yukarıdaki PENDING durumu bu sonuç için tarihsel kalmıştır. İlk 975 BinderFS erişim kombinasyonu henüz onaylanmadı; sonuç tam efektif politika eşdeğerliği veya runtime yetkilendirme değildir. FCM, AVB ve fiziksel açılış kapıları değişmedi. Yeniden derleme, imaj değişikliği ve cihaz işlemi yapılmadı.

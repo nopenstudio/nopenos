@@ -1,0 +1,270 @@
+#include "app.h"
+#include "nopenos/system.h"
+
+#include <errno.h>
+#include <grp.h>
+#include <inttypes.h>
+#include <signal.h>
+#include <stdbool.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/mount.h>
+#include <sys/prctl.h>
+#include <sys/reboot.h>
+#include <sys/stat.h>
+#include <sys/wait.h>
+#include <unistd.h>
+
+#define BOOT_APP "/etc/nopenos/boot.app"
+#define BOOT_APP_UID 65534
+#define BOOT_APP_GID 65534
+
+static const int init_signals[] = {SIGCHLD, SIGTERM, SIGUSR1};
+
+/* PID 1 must install a handler to accept signals from its namespace. */
+static void init_signal_handler(int signal)
+{
+    (void)signal;
+}
+
+static int prepare_signals(sigset_t *signals, sigset_t *previous)
+{
+    sigemptyset(signals);
+    for (size_t i = 0; i < sizeof(init_signals) / sizeof(init_signals[0]); ++i)
+        sigaddset(signals, init_signals[i]);
+    if (sigprocmask(SIG_BLOCK, signals, previous) == -1)
+        return -1;
+
+    struct sigaction action = {.sa_handler = init_signal_handler};
+    sigemptyset(&action.sa_mask);
+    for (size_t i = 0; i < sizeof(init_signals) / sizeof(init_signals[0]); ++i) {
+        if (sigaction(init_signals[i], &action, NULL) == -1)
+            return -1;
+    }
+    return 0;
+}
+
+static bool mount_filesystems(void)
+{
+    const unsigned long noexec = MS_NOSUID | MS_NOEXEC;
+    const struct {
+        const char *type;
+        const char *target;
+        unsigned long flags;
+        const char *options;
+    } mounts[] = {
+        {"devtmpfs", "/dev", noexec, "mode=0755"},
+        {"proc", "/proc", noexec | MS_NODEV, NULL},
+        {"sysfs", "/sys", noexec | MS_NODEV | MS_RDONLY, NULL},
+        {"tmpfs", "/run", noexec | MS_NODEV, "mode=0755"},
+    };
+    bool ready = true;
+    for (size_t i = 0; i < sizeof(mounts) / sizeof(mounts[0]); ++i) {
+        if (mount(mounts[i].type, mounts[i].target, mounts[i].type,
+                  mounts[i].flags, mounts[i].options) == -1) {
+            fprintf(stderr, "nopenruntime: mount %s: %s\n",
+                    mounts[i].target, strerror(errno));
+            ready = false;
+        }
+    }
+    return ready;
+}
+
+static void count_device(const char *name, void *context)
+{
+    (void)name;
+    size_t *count = context;
+    ++*count;
+}
+
+static void report_hardware(void)
+{
+    struct nopenos_system_info info;
+    int status = nopenos_get_system_info(&info);
+    if (status == 0) {
+        fprintf(stderr, "nopenruntime: kernel=%s arch=%s cpus=%" PRIu32
+                " ram=%" PRIu64 "\n", info.kernel_release, info.architecture,
+                info.online_cpus, info.memory_bytes);
+    } else {
+        fprintf(stderr, "nopenruntime: system info: %s\n", strerror(-status));
+    }
+
+    const struct {
+        enum nopenos_device_class device_class;
+        const char *name;
+    } classes[] = {
+        {NOPENOS_DEVICE_BLOCK, "block"},
+        {NOPENOS_DEVICE_NETWORK, "net"},
+        {NOPENOS_DEVICE_INPUT, "input"},
+    };
+    for (size_t i = 0; i < sizeof(classes) / sizeof(classes[0]); ++i) {
+        size_t count = 0;
+        status = nopenos_list_devices(classes[i].device_class, count_device, &count);
+        if (status == 0)
+            fprintf(stderr, "nopenruntime: devices %s=%zu\n", classes[i].name, count);
+        else
+            fprintf(stderr, "nopenruntime: devices %s: %s\n",
+                    classes[i].name, strerror(-status));
+    }
+}
+
+static void run_boot_app(const sigset_t *previous)
+{
+    struct sigaction action = {.sa_handler = SIG_DFL};
+    sigemptyset(&action.sa_mask);
+    for (size_t i = 0; i < sizeof(init_signals) / sizeof(init_signals[0]); ++i) {
+        if (sigaction(init_signals[i], &action, NULL) == -1) {
+            perror("nopenruntime: reset app signal handler");
+            _exit(EXIT_FAILURE);
+        }
+    }
+    if (sigprocmask(SIG_SETMASK, previous, NULL) == -1 ||
+        setgroups(0, NULL) == -1 ||
+        setresgid(BOOT_APP_GID, BOOT_APP_GID, BOOT_APP_GID) == -1 ||
+        setresuid(BOOT_APP_UID, BOOT_APP_UID, BOOT_APP_UID) == -1 ||
+        prctl(PR_SET_NO_NEW_PRIVS, 1L, 0L, 0L, 0L) == -1) {
+        perror("nopenruntime: prepare boot app");
+        _exit(EXIT_FAILURE);
+    }
+
+    fprintf(stderr, "nopenruntime: running boot app uid=%ju gid=%ju\n",
+            (uintmax_t)geteuid(), (uintmax_t)getegid());
+    _exit(nopenos_run_app(BOOT_APP, NULL));
+}
+
+static pid_t start_boot_app(const sigset_t *previous)
+{
+    struct stat file;
+    if (lstat(BOOT_APP, &file) == -1) {
+        if (errno == ENOENT)
+            fputs("nopenruntime: no boot app\n", stderr);
+        else
+            perror("nopenruntime: stat boot app");
+        return 0;
+    }
+    if (!S_ISREG(file.st_mode)) {
+        fputs("nopenruntime: boot app must be a regular file\n", stderr);
+        return 0;
+    }
+
+    pid_t child = fork();
+    if (child == -1) {
+        perror("nopenruntime: fork boot app");
+        return 0;
+    }
+    if (child == 0)
+        run_boot_app(previous);
+    return child;
+}
+
+static void reap_children(pid_t *boot_app)
+{
+    int status;
+    pid_t child;
+    for (;;) {
+        child = waitpid(-1, &status, WNOHANG);
+        if (child == -1 && errno == EINTR)
+            continue;
+        if (child <= 0)
+            break;
+        if (child != *boot_app)
+            continue;
+        *boot_app = 0;
+        if (WIFEXITED(status))
+            fprintf(stderr, "nopenruntime: boot app exited status=%d\n", WEXITSTATUS(status));
+        else if (WIFSIGNALED(status))
+            fprintf(stderr, "nopenruntime: boot app terminated signal=%d\n", WTERMSIG(status));
+    }
+}
+
+static void shut_down(pid_t *boot_app, int signal)
+{
+    if (*boot_app > 0) {
+        if (kill(*boot_app, SIGKILL) == -1 && errno != ESRCH)
+            perror("nopenruntime: stop boot app");
+        while (waitpid(*boot_app, NULL, 0) == -1 && errno == EINTR)
+            continue;
+        *boot_app = 0;
+    }
+    sync();
+    if (reboot(signal == SIGTERM ? RB_POWER_OFF : RB_AUTOBOOT) == -1)
+        perror("nopenruntime: reboot");
+}
+
+static void init_system(void)
+{
+    fprintf(stderr, "nopenruntime: pid=1 api=%" PRIu32 "\n", nopenos_api_version());
+
+    sigset_t signals, previous;
+    if (prepare_signals(&signals, &previous) == -1) {
+        perror("nopenruntime: prepare init signals");
+        for (;;)
+            pause();
+    }
+
+    bool ready = mount_filesystems();
+    pid_t boot_app = 0;
+    if (ready) {
+        report_hardware();
+        fputs("nopenruntime: ready\n", stderr);
+        boot_app = start_boot_app(&previous);
+    } else {
+        fputs("nopenruntime: early boot failed\n", stderr);
+    }
+
+    for (;;) {
+        int signal = sigwaitinfo(&signals, NULL);
+        if (signal == SIGCHLD)
+            reap_children(&boot_app);
+        else if (signal == SIGTERM || signal == SIGUSR1)
+            shut_down(&boot_app, signal);
+        else if (signal == -1 && errno != EINTR) {
+            perror("nopenruntime: wait for init signal");
+            sleep(1);
+        }
+    }
+}
+
+int main(int argc, char **argv)
+{
+    if (getpid() == 1)
+        init_system();
+
+    if (argc < 3 || strcmp(argv[1], "run") != 0)
+        goto usage;
+    if (getuid() == 0 || geteuid() == 0) {
+        fputs("nopenruntime: run requires an unprivileged user\n", stderr);
+        return EXIT_FAILURE;
+    }
+    const char *libraries[64];
+    nopenos_app_options options = {.libraries = libraries};
+    int index = 2;
+    while (index < argc && strncmp(argv[index], "--", 2) == 0) {
+        const char *flag = argv[index++];
+        if (strcmp(flag, "--") == 0)
+            break;
+        if (strcmp(flag, "--console") == 0) {
+            options.console = true;
+        } else if (index < argc && strcmp(flag, "--assets") == 0) {
+            options.assets = argv[index++];
+        } else if (index < argc && strcmp(flag, "--save") == 0) {
+            options.save = argv[index++];
+        } else if (index < argc && strcmp(flag, "--lib") == 0 &&
+                   options.library_count < sizeof(libraries) / sizeof(*libraries)) {
+            libraries[options.library_count++] = argv[index++];
+        } else {
+            goto usage;
+        }
+    }
+    if (index == argc)
+        goto usage;
+    options.args = (const char *const *)(argv + index + 1);
+    options.arg_count = (size_t)(argc - index - 1);
+    return nopenos_run_app(argv[index], &options);
+
+usage:
+    fputs("usage: nopenruntime run [--console] [--assets DIR] [--save DIR] [--lib FILE] package.app [ARG ...]\n",
+          stderr);
+    return 2;
+}

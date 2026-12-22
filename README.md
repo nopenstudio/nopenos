@@ -25,7 +25,8 @@ Init ve `.app` yürütücüsü için [NopenScript](https://github.com/nopenstudi
 
 ```sh
 git clone https://github.com/nopenstudio/NopenScript.git ../NopenScript
-git -C ../NopenScript checkout --detach a5239486eb8ecb624b15e70c70d9a8b60b2d317f
+git -C ../NopenScript fetch origin feat/api1-native-context
+git -C ../NopenScript checkout --detach 14155cca948ba7926bf451941372007ff0f77445
 make test-runtime
 make initramfs
 ```
@@ -45,6 +46,13 @@ make test-boot KERNEL="$KERNEL"
 `test-boot`, QEMU'da VirtIO disk, loopback ve evdev keşfini, ardından üç açılış durumunu kontrol eder. Paket bulunmadığında init beklemeye geçer, geçerli paket çıktı üretir, bozuk paket reddedilir ve init çalışmayı sürdürür.
 
 Yalnız C sorguları için `make api`, NopenScript ile yürütücüyü derlemek için `make runtime` kullanılabilir.
+
+### Genel amaçlı standart kütüphane
+
+[API 1 SDK ve C11 kütüphanesi](api/v1/README.md) Linux, Android ve Windows için aynı
+kaynakları kullanır. `make api1-sdk` NPM2 ve Nopen Editor kataloglarını üretir.
+`make api1-sanitize` sekiz modülü ASan/UBSan ile sınar. `make api1-e2e-shared`,
+.NET 10 ve CMake ile gerçek `.app`, `.nbl` ve `.so` dosyaları üzerinden çalışır.
 
 ## Nopdroid (eski adı: Nopen Android)
 

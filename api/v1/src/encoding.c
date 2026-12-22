@@ -1,12 +1,7 @@
 #include "internal.h"
 
 /* FIPS 180-4 implementation from NopenScript Runtime/src/napp_native.c (8f46179). */
-typedef struct {
-    uint32_t state[8];
-    uint64_t bitcount;
-    uint8_t  buf[64];
-    size_t   buflen;
-} sha256_ctx_t;
+#include "sha256.h"
 
 static const uint32_t SHA256_K[64] = {
     0x428a2f98u, 0x71374491u, 0xb5c0fbcfu, 0xe9b5dba5u,
@@ -31,7 +26,7 @@ static inline uint32_t rotr32(uint32_t x, uint32_t n) {
     return (x >> n) | (x << (32u - n));
 }
 
-static void sha256_init(sha256_ctx_t *ctx) {
+void npa_sha256_init(npa_sha256_ctx *ctx) {
     ctx->state[0] = 0x6a09e667u;
     ctx->state[1] = 0xbb67ae85u;
     ctx->state[2] = 0x3c6ef372u;
@@ -44,7 +39,7 @@ static void sha256_init(sha256_ctx_t *ctx) {
     ctx->buflen = 0u;
 }
 
-static void sha256_transform(sha256_ctx_t *ctx, const uint8_t block[64]) {
+static void sha256_transform(npa_sha256_ctx *ctx, const uint8_t block[64]) {
     uint32_t w[64];
     for (int i = 0; i < 16; i++) {
         w[i] = ((uint32_t)block[i * 4] << 24) |
@@ -73,7 +68,7 @@ static void sha256_transform(sha256_ctx_t *ctx, const uint8_t block[64]) {
     ctx->state[4] += e; ctx->state[5] += f; ctx->state[6] += g; ctx->state[7] += h;
 }
 
-static void sha256_update(sha256_ctx_t *ctx, const uint8_t *data, size_t len) {
+void npa_sha256_update(npa_sha256_ctx *ctx, const uint8_t *data, size_t len) {
     if (len == 0u) return;
     ctx->bitcount += (uint64_t)len * 8ULL;
     size_t i = 0u;
@@ -98,7 +93,7 @@ static void sha256_update(sha256_ctx_t *ctx, const uint8_t *data, size_t len) {
     }
 }
 
-static void sha256_final(sha256_ctx_t *ctx, uint8_t out[32]) {
+void npa_sha256_final(npa_sha256_ctx *ctx, uint8_t out[32]) {
     ctx->buf[ctx->buflen++] = 0x80u;
     if (ctx->buflen > 56u) {
         memset(ctx->buf + ctx->buflen, 0, 64u - ctx->buflen);
@@ -119,10 +114,10 @@ static void sha256_final(sha256_ctx_t *ctx, uint8_t out[32]) {
 }
 
 void npa_sha256(npa_span bytes, uint8_t out_digest[32]) {
-    sha256_ctx_t ctx;
-    sha256_init(&ctx);
-    if (bytes.data && bytes.len > 0u) sha256_update(&ctx, (const uint8_t *)bytes.data, bytes.len);
-    sha256_final(&ctx, out_digest);
+    npa_sha256_ctx ctx;
+    npa_sha256_init(&ctx);
+    if (bytes.data && bytes.len > 0u) npa_sha256_update(&ctx, (const uint8_t *)bytes.data, bytes.len);
+    npa_sha256_final(&ctx, out_digest);
 }
 
 static const char hex[] = "0123456789abcdef";

@@ -251,8 +251,11 @@ void npa_destroy(nopen_api_ctx_t *ctx)
 {
     if (!ctx)
         return;
-    for (uint32_t i = 0; i < ctx->slot_count; ++i)
-        npa_collection_drop(ctx->slots[i].kind, ctx->slots[i].data);
+    for (uint32_t i = 0; i < ctx->slot_count; ++i) {
+        npa_slot *slot = &ctx->slots[i];
+        if (slot->kind)
+            npa_close(ctx, ((uint64_t)slot->generation << 32) | (i + 1u));
+    }
     free(ctx->slots);
     free(ctx->output.data);
     free(ctx);
@@ -271,6 +274,12 @@ bool npa_cancelled(const nopen_api_ctx_t *ctx)
 }
 
 npa_status npa_insert_handle(nopen_api_ctx_t *ctx, uint32_t kind, void *data, npa_handle *out)
+{
+    return npa_insert_owned(ctx, kind, data, NULL, out);
+}
+
+npa_status npa_insert_owned(nopen_api_ctx_t *ctx, uint32_t kind, void *data,
+                            npa_slot_drop drop, npa_handle *out)
 {
     uint32_t index;
     if (ctx->free_slot) {
@@ -293,6 +302,7 @@ npa_status npa_insert_handle(nopen_api_ctx_t *ctx, uint32_t kind, void *data, np
     npa_slot *slot = &ctx->slots[index];
     slot->kind = kind;
     slot->data = data;
+    slot->drop = drop;
     *out = ((uint64_t)slot->generation << 32) | (index + 1);
     return NPA_OK;
 }
@@ -321,13 +331,18 @@ npa_status npa_close(nopen_api_ctx_t *ctx, npa_handle handle)
     npa_slot *slot = npa_slot_for(ctx, handle);
     if (!slot)
         return NPA_DENIED;
-    npa_collection_drop(slot->kind, slot->data);
+    npa_slot old = *slot;
     slot->kind = 0;
     slot->data = NULL;
+    slot->drop = NULL;
     if (slot->generation < INT32_MAX) {
         ++slot->generation;
         slot->next = ctx->free_slot;
         ctx->free_slot = (uint32_t)handle;
     }
+    if (old.drop)
+        old.drop(ctx, old.data);
+    else
+        npa_collection_drop(old.kind, old.data);
     return NPA_OK;
 }

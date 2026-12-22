@@ -3,10 +3,11 @@
 #include <math.h>
 
 typedef struct { uint64_t hash; npa_value key, value; } entry;
-typedef struct {
+struct npa_collection_data {
     size_t count, capacity, occupied, head;
     union { entry *map; npa_value *seq; } as;
-} collection;
+};
+typedef npa_collection_data collection;
 
 static uint64_t hash_key(npa_span key, uint64_t seed)
 {
@@ -74,11 +75,21 @@ void npa_collection_drop(uint32_t kind, void *data)
     free(data);
 }
 
+npa_collection_data *npa_map_create(void)
+{
+    return calloc(1, sizeof(collection));
+}
+
+size_t npa_map_count(const npa_collection_data *map)
+{
+    return map->count;
+}
+
 npa_status npa_collection(nopen_api_ctx_t *ctx, npa_collection_kind kind, npa_handle *out)
 {
     if (!ctx || !out || kind < NPA_MAP || kind > NPA_STACK)
         return NPA_INVALID;
-    collection *c = calloc(1, sizeof(*c));
+    collection *c = npa_map_create();
     if (!c)
         return NPA_NOMEM;
     npa_status status = npa_insert_handle(ctx, kind, c, out);
@@ -98,13 +109,18 @@ npa_status npa_put(nopen_api_ctx_t *ctx, npa_handle handle, npa_span key, npa_va
     npa_slot *slot = npa_slot_for(ctx, handle);
     if (!slot || (slot->kind != NPA_MAP && slot->kind != NPA_SET))
         return NPA_DENIED;
+    return npa_map_put(ctx, slot->data, slot->kind == NPA_SET, key, value);
+}
+
+npa_status npa_map_put(nopen_api_ctx_t *ctx, npa_collection_data *c, bool set,
+                       npa_span key, npa_value value)
+{
     if (!npa_span_valid(key))
         return NPA_INVALID;
-    collection *c = slot->data;
     uint64_t hash = hash_key(key, ctx->hash_seed);
     entry *item = c->capacity ? search_slot(c->as.map, c->capacity, hash, key) : NULL;
     if (item && live(item)) {
-        if (slot->kind == NPA_MAP) {
+        if (!set) {
             npa_value copy = npa_retain(value);
             npa_drop(item->value);
             item->value = copy;
@@ -129,7 +145,7 @@ npa_status npa_put(nopen_api_ctx_t *ctx, npa_handle handle, npa_span key, npa_va
     if (!item->hash)
         ++c->occupied;
     ++c->count;
-    *item = (entry){hash, owned_key, slot->kind == NPA_MAP ? npa_retain(value) : npa_bool(true)};
+    *item = (entry){hash, owned_key, set ? npa_bool(true) : npa_retain(value)};
     return NPA_OK;
 }
 
@@ -144,8 +160,11 @@ static entry *get_entry(nopen_api_ctx_t *ctx, collection *c, npa_span key)
 npa_status npa_get(nopen_api_ctx_t *ctx, npa_handle handle, npa_span key, npa_value *out)
 {
     collection *c = map_for(ctx, handle);
-    if (!c)
-        return NPA_DENIED;
+    return c ? npa_map_get(ctx, c, key, out) : NPA_DENIED;
+}
+
+npa_status npa_map_get(nopen_api_ctx_t *ctx, npa_collection_data *c, npa_span key, npa_value *out)
+{
     if (!out || !npa_span_valid(key))
         return NPA_INVALID;
     entry *item = get_entry(ctx, c, key);
@@ -158,8 +177,11 @@ npa_status npa_get(nopen_api_ctx_t *ctx, npa_handle handle, npa_span key, npa_va
 npa_status npa_has(nopen_api_ctx_t *ctx, npa_handle handle, npa_span key, bool *out)
 {
     collection *c = map_for(ctx, handle);
-    if (!c)
-        return NPA_DENIED;
+    return c ? npa_map_has(ctx, c, key, out) : NPA_DENIED;
+}
+
+npa_status npa_map_has(nopen_api_ctx_t *ctx, npa_collection_data *c, npa_span key, bool *out)
+{
     if (!out || !npa_span_valid(key))
         return NPA_INVALID;
     *out = get_entry(ctx, c, key) != NULL;
@@ -169,8 +191,11 @@ npa_status npa_has(nopen_api_ctx_t *ctx, npa_handle handle, npa_span key, bool *
 npa_status npa_remove(nopen_api_ctx_t *ctx, npa_handle handle, npa_span key, bool *out)
 {
     collection *c = map_for(ctx, handle);
-    if (!c)
-        return NPA_DENIED;
+    return c ? npa_map_remove(ctx, c, key, out) : NPA_DENIED;
+}
+
+npa_status npa_map_remove(nopen_api_ctx_t *ctx, npa_collection_data *c, npa_span key, bool *out)
+{
     if (!out || !npa_span_valid(key))
         return NPA_INVALID;
     entry *item = get_entry(ctx, c, key);
@@ -187,23 +212,34 @@ npa_status npa_remove(nopen_api_ctx_t *ctx, npa_handle handle, npa_span key, boo
 npa_status npa_keys(nopen_api_ctx_t *ctx, npa_handle handle, npa_value *out)
 {
     collection *c = map_for(ctx, handle);
-    if (!c)
-        return NPA_DENIED;
+    return c ? npa_map_keys(NULL, c, out) : NPA_DENIED;
+}
+
+npa_status npa_map_keys(nopen_api_ctx_t *cancel, npa_collection_data *c, npa_value *out)
+{
     if (!out)
         return NPA_INVALID;
     npa_value *list = c->count ? malloc(c->count * sizeof(*list)) : NULL;
     if (c->count && !list)
         return NPA_NOMEM;
-    npa_status status = npa_adopt(NPA_LIST, list, c->count, 1, out);
-    if (status != NPA_OK) {
-        free(list);
-        return status;
-    }
-    for (size_t i = 0, index = 0; i < c->capacity; ++i) {
+    npa_status status = NPA_OK;
+    size_t index = 0;
+    for (size_t i = 0; i < c->capacity; ++i) {
+        if (!(i & 255u) && npa_cancelled(cancel)) {
+            status = NPA_CANCELLED;
+            break;
+        }
         if (live(&c->as.map[i]))
             list[index++] = npa_retain(c->as.map[i].key);
     }
-    return NPA_OK;
+    if (status == NPA_OK)
+        status = npa_adopt(NPA_LIST, list, c->count, 1, out);
+    if (status != NPA_OK) {
+        while (index)
+            npa_drop(list[--index]);
+        free(list);
+    }
+    return status;
 }
 
 npa_status npa_size(nopen_api_ctx_t *ctx, npa_handle handle, size_t *out)

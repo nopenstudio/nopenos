@@ -84,12 +84,18 @@ static npa_status file_op(nopen_api_ctx_t *ctx, npa_handle fs, npa_file_op op,
     if (!slot || (slot->kind != NPA_ASSETS && slot->kind != NPA_SAVE) ||
         (slot->kind == NPA_ASSETS && (op == NPA_FILE_WRITE || op == NPA_FILE_DELETE)))
         return NPA_DENIED;
+    return npa_file_service_op(ctx, (npa_service)slot->kind, op, path, data, buffer, value);
+}
+
+npa_status npa_file_service_op(nopen_api_ctx_t *ctx, npa_service service, npa_file_op op,
+                               npa_span path, npa_span data, npa_buf *buffer, npa_value *value)
+{
     if (npa_cancelled(ctx))
         return NPA_CANCELLED;
     npa_status status = op == NPA_FILE_LIST && !path.len ? NPA_OK : npa_path_validate(path);
     if (status != NPA_OK)
         return status;
-    return ctx->host.file ? ctx->host.file(ctx->host.user, ctx, (npa_service)slot->kind,
+    return ctx->host.file ? ctx->host.file(ctx->host.user, ctx, service,
                                           op, path, data, buffer, value) : NPA_IO;
 }
 

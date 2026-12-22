@@ -12,7 +12,12 @@ struct npa_node {
 };
 
 typedef struct { size_t len, cap; char *data; } npa_builder;
-typedef struct { uint32_t generation, kind, next; void *data; } npa_slot;
+typedef void (*npa_slot_drop)(nopen_api_ctx_t *, void *);
+typedef struct {
+    uint32_t generation, kind, next;
+    void *data;
+    npa_slot_drop drop;
+} npa_slot;
 struct nopen_api_ctx {
     npa_host host;
     size_t argc;
@@ -25,6 +30,14 @@ struct nopen_api_ctx {
     npa_builder output;
     npa_slot *slots;
     uint32_t slot_count, slot_cap, free_slot;
+    struct {
+        void *user;
+        bool (*allow_random)(void *);
+        npa_status (*random)(void *, nopen_api_ctx_t *, unsigned char *, size_t);
+        npa_status (*monotonic_ns)(void *, uint64_t *);
+        bool configured;
+    } extension;
+    size_t extension_bytes;
 };
 
 bool npa_span_valid(npa_span s);
@@ -39,7 +52,18 @@ npa_status npa_adopt(npa_tag tag, void *items, size_t count, size_t depth, npa_v
 npa_status npa_object(npa_pair *items, size_t count, npa_value *out);
 uint64_t npa_mix(uint64_t x);
 npa_status npa_insert_handle(nopen_api_ctx_t *, uint32_t, void *, npa_handle *);
+npa_status npa_insert_owned(nopen_api_ctx_t *, uint32_t, void *, npa_slot_drop, npa_handle *);
 npa_slot *npa_slot_for(nopen_api_ctx_t *, npa_handle);
 void npa_collection_drop(uint32_t kind, void *data);
+typedef struct npa_collection_data npa_collection_data;
+npa_collection_data *npa_map_create(void);
+npa_status npa_map_put(nopen_api_ctx_t *, npa_collection_data *, bool set, npa_span, npa_value);
+npa_status npa_map_get(nopen_api_ctx_t *, npa_collection_data *, npa_span, npa_value *);
+npa_status npa_map_has(nopen_api_ctx_t *, npa_collection_data *, npa_span, bool *);
+npa_status npa_map_remove(nopen_api_ctx_t *, npa_collection_data *, npa_span, bool *);
+npa_status npa_map_keys(nopen_api_ctx_t *cancel, npa_collection_data *, npa_value *);
+size_t npa_map_count(const npa_collection_data *);
+npa_status npa_file_service_op(nopen_api_ctx_t *, npa_service, npa_file_op,
+                               npa_span, npa_span, npa_buf *, npa_value *);
 
 #endif

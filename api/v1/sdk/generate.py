@@ -11,9 +11,9 @@ TYPES = {"I": (1, 2, 0), "D": (2, 2, 0), "T": (5, 2, 0), "L": (7, 2, 0),
          "B": (7, 2, 0), "P": (9, 3, 1)}
 
 
-def read_modules():
+def read_modules(source=SOURCE):
     modules = defaultdict(list)
-    for line in SOURCE.read_text(encoding="utf-8").splitlines():
+    for line in source.read_text(encoding="utf-8").splitlines():
         if not line or line.startswith("#"):
             continue
         provider, alias, operation, args, result = line.split("|")
@@ -40,12 +40,20 @@ def wire(provider, exports):
     return struct.pack("<IIII", 0x324D504E, len(data) + 16, len(module), len(exports)) + data
 
 
-def generate(destination):
+def generate(destination, source=SOURCE, version=1, combined=False):
     destination.mkdir(parents=True, exist_ok=True)
-    modules = read_modules()
-    (destination / "api1.editor.json").write_text(
-        json.dumps({"version": 1, "types": {"I": "Tam Sayı", "D": "Ondalık", "T": "Yazı", "L": "Liste",
-                              "B": "Bayt Listesi", "P": "os:sandbox"}, "providers": modules,
+    modules = read_modules(source)
+    catalog = modules
+    if combined:
+        original = read_modules()
+        if modules.keys() & original.keys():
+            raise ValueError("API 2A providers cannot replace API 1")
+        for provider, exports in original.items():
+            (destination / f"{provider}.npm2").write_bytes(wire(provider, exports))
+        catalog = dict(sorted((original | modules).items()))
+    (destination / f"api{version}.editor.json").write_text(
+        json.dumps({"version": version, "types": {"I": "Tam Sayı", "D": "Ondalık", "T": "Yazı", "L": "Liste",
+                              "B": "Bayt Listesi", "P": "os:sandbox"}, "providers": catalog,
                     "reservedProviders": {"os.ag": {"phase": 2, "policy": "os:ag"}}},
                    ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     entries, lines = [], ["/* Generated from sdk/modules.tsv by sdk/generate.py. */"]
@@ -76,7 +84,7 @@ def generate(destination):
     lines.append("static const struct npa_module modules[] = {")
     lines.extend(entries)
     lines.append("};")
-    (destination / "api1_modules.inc").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    (destination / f"api{version}_modules.inc").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
 if __name__ == "__main__":

@@ -1,6 +1,8 @@
 #include "app.h"
 #include "nopen_embed.h"
 #include "nopen_host_api1.h"
+#include "nopen_host_api2.h"
+#include "nopen_script_api2.h"
 #include "nopen_script_api1.h"
 
 #include <inttypes.h>
@@ -54,11 +56,14 @@ int nopenos_run_app(const char *path, const nopenos_app_options *options)
             host.monotonic_us(host.user, &seed);
         ctx = npa_create(&host, options->arg_count, options->args, seed);
     }
-    bool ok = ctx && npa_script_register(ctx, runtime);
+    bool ok = ctx && npa2_configure_system(ctx, options->random) == NPA_OK &&
+              npa_script_register(ctx, runtime) && npa2_script_register(ctx, runtime);
     if (!ctx)
         fprintf(stderr, "nopenruntime: could not create API 1 context (host status %d)\n", host_status);
     if (ok && options->console)
         ok = nopen_embed_allow_policy(runtime, "os", "konsol", 3);
+    if (ok && options->random)
+        ok = nopen_embed_allow_policy(runtime, "os", "kripto", 3);
     if (ok && options->assets)
         ok = nopen_embed_allow_policy(runtime, "os", "assets", 3);
     if (ok && options->save)

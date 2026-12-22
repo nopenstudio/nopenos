@@ -217,10 +217,16 @@ static bool ordinary_file(const struct stat *st)
 
 static npa_status check_leaf(int dir, const char *leaf)
 {
-    struct stat st;
-    if (fstatat(dir, leaf, &st, AT_SYMLINK_NOFOLLOW) == -1)
-        return from_errno(errno);
-    return ordinary_file(&st) ? NPA_OK : NPA_DENIED;
+    for (unsigned attempt = 0; attempt < 8; ++attempt) {
+        struct stat st;
+        if (fstatat(dir, leaf, &st, AT_SYMLINK_NOFOLLOW) == -1)
+            return from_errno(errno);
+        /* A concurrent atomic rename can detach the inode during stat. */
+        if (S_ISREG(st.st_mode) && st.st_nlink == 0)
+            continue;
+        return ordinary_file(&st) ? NPA_OK : NPA_DENIED;
+    }
+    return NPA_IO;
 }
 
 static npa_status read_file(int dir, const char *leaf, nopen_api_ctx_t *ctx, npa_buf *out)

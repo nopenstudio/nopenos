@@ -1,0 +1,81 @@
+# provider|Nesne.Fiil|callback group|ABI arguments|return
+os.bayt|Bayt.Oluştur|bytes_new|I|Handle
+os.bayt|Bayt.Uzunluk|bytes_len|I|Tam Sayı
+os.bayt|Bayt.Dilimle|bytes_slice|III|Handle
+os.bayt|Bayt.Birleştir|bytes_concat|II|Handle
+os.bayt|Bayt.Kopyala|bytes_copy|I|Handle
+os.bayt|Bayt.Metinden|bytes_utf8_in|T|Handle
+os.bayt|Bayt.Metne|bytes_utf8_out|I|Yazı
+os.bayt|Bayt.HexÇöz|bytes_hex_in|T|Handle
+os.bayt|Bayt.HexKodla|bytes_hex_out|I|Yazı
+os.bayt|Bayt.Base64Çöz|bytes_b64_in|T|Handle
+os.bayt|Bayt.Base64Kodla|bytes_b64_out|I|Yazı
+os.bayt|Bayt.Kapat|close|I|-
+os.sikistirma|Sıkıştırma.GzipSıkıştır|gzip|I|Handle
+os.sikistirma|Sıkıştırma.GzipAç|gunzip|II|Handle
+os.sikistirma|Sıkıştırma.DeflateSıkıştır|deflate|I|Handle
+os.sikistirma|Sıkıştırma.DeflateAç|inflate|II|Handle
+os.sikistirma|Sıkıştırma.ZipOluştur|zip_new||Handle
+os.sikistirma|Sıkıştırma.ZipEkle|zip_add|ITI|-
+os.sikistirma|Sıkıştırma.ZipYaz|zip_write|I|Handle
+os.sikistirma|Sıkıştırma.ZipAç|zip_open|I|Handle
+os.sikistirma|Sıkıştırma.ZipListele|zip_list|I|Liste
+os.sikistirma|Sıkıştırma.ZipOku|zip_read|ITI|Handle
+os.sikistirma|Sıkıştırma.Kapat|close|I|-
+os.kripto|Kripto.Aç|random_open|P|Handle
+os.kripto|Kripto.RastgeleBayt|random|II|Handle
+os.kripto|Kripto.HMACSHA256|hmac|II|Handle
+os.kripto|Kripto.PBKDF2HMACSHA256|pbkdf2|IIII|Handle
+os.kripto|Kripto.SabitZamanEşit|equal|II|Mantık
+os.kripto|Kripto.Şifrele|seal|IIII|Handle
+os.kripto|Kripto.Çöz|unseal|IIII|Handle
+os.kripto|Kripto.ŞifreleSade|seal|III|Handle
+os.kripto|Kripto.ÇözSade|unseal|III|Handle
+os.kripto|Kripto.Kapat|close|I|-
+os.desen|Desen.Derle|regex_compile|T|Handle
+os.desen|Desen.EşleşirMi|regex_matches|IT|Mantık
+os.desen|Desen.Ara|regex_find|IT|Liste
+os.desen|Desen.TümünüBul|regex_all|IT|Liste
+os.desen|Desen.Değiştir|regex_replace|ITT|Yazı
+os.desen|Desen.Böl|regex_split|IT|Liste
+os.desen|Desen.Kapat|close|I|-
+os.gunluk|Sistem.ApiUyumluluğu|version||Yazı
+os.gunluk|Günlük.Aç|log_open|I|Handle
+os.gunluk|Günlük.HataAyıkla|log_debug|ITT|-
+os.gunluk|Günlük.Bilgi|log_info|ITT|-
+os.gunluk|Günlük.Uyarı|log_warn|ITT|-
+os.gunluk|Günlük.Hata|log_error|ITT|-
+os.gunluk|Günlük.SeviyeAyarla|log_level|II|-
+os.gunluk|Günlük.KayıtlarıAl|log_read|I|Liste
+os.gunluk|Günlük.Kapat|close|I|-
+os.gunluk|Ölçüm.KronometreBaşlat|watch_new||Handle
+os.gunluk|Ölçüm.GeçenMikrosaniye|watch_us|I|Tam Sayı
+os.gunluk|Ölçüm.GeçenNanosaniye|watch_ns|I|Tam Sayı
+os.gunluk|Ölçüm.KronometreSıfırla|watch_reset|I|-
+os.gunluk|Ölçüm.Kapat|close|I|-
+os.depo|Depo.Aç|store_open|PT|Handle
+os.depo|Depo.Koy|store_put|ITI|-
+os.depo|Depo.Al|store_get|IT|Handle
+os.depo|Depo.VarMı|store_has|IT|Mantık
+os.depo|Depo.Sil|store_remove|IT|Mantık
+os.depo|Depo.Anahtarlar|store_keys|I|Liste
+os.depo|Depo.Sayı|store_count|I|Tam Sayı
+os.depo|Depo.TopluKaydet|store_commit|I|-
+os.depo|Depo.Sıkıştır|store_compact|I|-
+os.depo|Depo.Kapat|store_close|I|-
+os.bayt|Bayt.OkuU8|read_u8|III|Tam Sayı
+os.bayt|Bayt.YazU8|write_u8|IIII|-
+os.bayt|Bayt.OkuU16|read_u16|III|Tam Sayı
+os.bayt|Bayt.YazU16|write_u16|IIII|-
+os.bayt|Bayt.OkuU32|read_u32|III|Tam Sayı
+os.bayt|Bayt.YazU32|write_u32|IIII|-
+os.bayt|Bayt.OkuU64|read_u64|III|Tam Sayı
+os.bayt|Bayt.YazU64|write_u64|IIII|-
+os.bayt|Bayt.OkuI32|read_i32|III|Tam Sayı
+os.bayt|Bayt.YazI32|write_i32|IIII|-
+os.bayt|Bayt.OkuI64|read_i64|III|Tam Sayı
+os.bayt|Bayt.YazI64|write_i64|IIII|-
+os.bayt|Bayt.OkuF32|read_f32|III|Ondalık
+os.bayt|Bayt.YazF32|write_f32|IIID|-
+os.bayt|Bayt.OkuF64|read_f64|III|Ondalık
+os.bayt|Bayt.YazF64|write_f64|IIID|-

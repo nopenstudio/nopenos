@@ -54,6 +54,12 @@ kaynakları kullanır. `make api1-sdk` NPM2 ve Nopen Editor kataloglarını üre
 `make api1-sanitize` sekiz modülü ASan/UBSan ile sınar. `make api1-e2e-shared`,
 .NET 10 ve CMake ile gerçek `.app`, `.nbl` ve `.so` dosyaları üzerinden çalışır.
 
+### API 2A
+
+[API 2A SDK](api/v2/README.md) bayt tamponları, arşivler, kripto, düzenli ifadeler,
+günlük ve ölçüm ile gömülü depoyu mevcut C11 kütüphanesine ekler. Birleşik
+Editor kataloğu için `make api2-sdk`, doğrulama için `make api2-sanitize api2-e2e` kullan.
+
 ## Nopdroid (eski adı: Nopen Android)
 
 - [Nopdroid proje kaydı ve yol haritası](docs/nopdroid/README.md) — SM-T507 bring-up, 9 Aralık 2026.

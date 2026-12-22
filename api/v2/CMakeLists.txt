@@ -1,0 +1,78 @@
+cmake_minimum_required(VERSION 3.20)
+project(NopenOS_API2A LANGUAGES C)
+
+option(NPA2_BUILD_HOST "Build the system entropy and monotonic-clock adapter" ON)
+set(NPA_RUNTIME_DIR "" CACHE PATH "Optional NopenScript Runtime source directory")
+set(api1 "${CMAKE_CURRENT_SOURCE_DIR}/../v1")
+
+function(npa2_c11 target)
+    set_target_properties(${target} PROPERTIES
+        C_STANDARD 11 C_STANDARD_REQUIRED ON C_EXTENSIONS OFF)
+    if(MSVC)
+        target_compile_options(${target} PRIVATE /W4 /WX /utf-8 /experimental:c11atomics)
+    else()
+        target_compile_options(${target} PRIVATE -Wall -Wextra -Werror -pedantic)
+    endif()
+endfunction()
+
+set(core
+    "${api1}/src/core.c" "${api1}/src/system.c" "${api1}/src/text.c"
+    "${api1}/src/collection.c" "${api1}/src/math.c" "${api1}/src/time.c"
+    "${api1}/src/file.c" "${api1}/src/json.c" "${api1}/src/encoding.c"
+    src/core2.c src/bytes.c src/crypto.c src/deflate.c src/zip.c src/regex.c src/log.c src/store.c)
+if(NPA2_BUILD_HOST)
+    list(APPEND core host/system.c)
+    if(WIN32)
+        list(APPEND core "${api1}/host/windows.c")
+    else()
+        list(APPEND core "${api1}/host/posix.c")
+    endif()
+endif()
+
+add_library(nopen_api2_objects OBJECT ${core})
+target_include_directories(nopen_api2_objects PRIVATE include src "${api1}/include" "${api1}/src")
+set_target_properties(nopen_api2_objects PROPERTIES POSITION_INDEPENDENT_CODE ON)
+npa2_c11(nopen_api2_objects)
+add_library(nopen_api2 STATIC $<TARGET_OBJECTS:nopen_api2_objects>)
+add_library(nopen_api2_shared SHARED $<TARGET_OBJECTS:nopen_api2_objects>)
+set_target_properties(nopen_api2_shared PROPERTIES OUTPUT_NAME nopen_api2 WINDOWS_EXPORT_ALL_SYMBOLS ON)
+foreach(target nopen_api2 nopen_api2_shared)
+    target_include_directories(${target} PUBLIC include "${api1}/include")
+    if(NOT MSVC)
+        target_link_libraries(${target} PUBLIC m)
+    endif()
+    if(NPA2_BUILD_HOST AND WIN32)
+        target_link_libraries(${target} PUBLIC bcrypt)
+    endif()
+endforeach()
+
+if(NPA_RUNTIME_DIR)
+    find_package(Python3 REQUIRED COMPONENTS Interpreter)
+    if(NOT TARGET nopen_runtime)
+        add_subdirectory("${NPA_RUNTIME_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/Runtime" EXCLUDE_FROM_ALL)
+    endif()
+    set(sdk "${CMAKE_CURRENT_BINARY_DIR}/sdk")
+    set(providers bayt sikistirma kripto desen gunluk depo)
+    set(manifests)
+    foreach(provider IN LISTS providers)
+        list(APPEND manifests "${sdk}/os.${provider}.npm2")
+    endforeach()
+    add_custom_command(
+        OUTPUT "${sdk}/api2_modules.inc" "${sdk}/api2.editor.json" ${manifests}
+        COMMAND Python3::Interpreter "${CMAKE_CURRENT_SOURCE_DIR}/sdk/generate.py" "${sdk}"
+        DEPENDS sdk/generate.py sdk/modules.tsv "${api1}/sdk/generate.py" "${api1}/sdk/modules.tsv"
+        VERBATIM)
+    add_library(nopen_api2_script SHARED sdk/native.c "${sdk}/api2_modules.inc")
+    target_include_directories(nopen_api2_script PRIVATE src "${api1}/src" "${sdk}" "${NPA_RUNTIME_DIR}/src")
+    target_link_libraries(nopen_api2_script PUBLIC nopen_api2_shared nopen_runtime)
+    set_target_properties(nopen_api2_script PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON BUILD_RPATH_USE_ORIGIN ON)
+    npa2_c11(nopen_api2_script)
+    foreach(provider IN LISTS providers)
+        add_library(nopen_os_${provider} SHARED sdk/plugin.c)
+        target_include_directories(nopen_os_${provider} PRIVATE "${NPA_RUNTIME_DIR}/src")
+        target_compile_definitions(nopen_os_${provider} PRIVATE NPA_PLUGIN_PROVIDER="os.${provider}")
+        target_link_libraries(nopen_os_${provider} PRIVATE nopen_api2_script)
+        set_target_properties(nopen_os_${provider} PROPERTIES BUILD_RPATH_USE_ORIGIN ON)
+        npa2_c11(nopen_os_${provider})
+    endforeach()
+endif()

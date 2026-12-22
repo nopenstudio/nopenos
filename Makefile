@@ -16,6 +16,11 @@ BCL_HEADERS = $(wildcard $(BCL_DIR)/include/*.h $(BCL_DIR)/src/*.h $(BCL_DIR)/sr
 BCL_SOURCES = $(wildcard $(BCL_DIR)/src/*.c)
 BCL_SDK = $(BUILD_DIR)/api1-sdk
 BCL_VARS = -I$(BCL_DIR)/include -I$(BCL_DIR)/src -I$(BCL_SDK)
+BCL2_DIR = api/v2
+BCL2_HEADERS = $(wildcard $(BCL2_DIR)/include/*.h $(BCL2_DIR)/src/*.h)
+BCL2_SOURCES = $(wildcard $(BCL2_DIR)/src/*.c)
+BCL2_SDK = $(BUILD_DIR)/api2-sdk
+BCL2_VARS = -I$(BCL2_DIR)/include -I$(BCL2_DIR)/src -I$(BCL2_SDK)
 VM_HEADERS = $(wildcard $(NOPEN_RUNTIME)/src/*.h $(NOPEN_RUNTIME)/include/*.h)
 
 .PHONY: all api runtime initramfs test test-runtime test-boot api1 api1-test api1-sanitize api1-sdk api1-e2e
@@ -43,11 +48,11 @@ $(BUILD_DIR)/nopenruntime:
 	@echo 'NopenScript API 1 Runtime support missing. Set NOPEN_SCRIPT_DIR to the checkout described in README.md.' >&2
 	@exit 1
 else
-$(BUILD_DIR)/nopenruntime: runtime/main.c runtime/app.c runtime/app.h $(API) $(API_HEADER) $(VM_SOURCES) $(VM_HEADERS) $(BCL_SOURCES) $(BCL_HEADERS) $(BCL_DIR)/host/posix.c $(BCL_DIR)/sdk/native.c $(BCL_SDK)/api1_modules.inc Makefile
-	$(CC) $(CPPFLAGS) -D_GNU_SOURCE -Iinclude $(BCL_VARS) -I"$(NOPEN_RUNTIME)/include" -I"$(NOPEN_RUNTIME)/src" \
+$(BUILD_DIR)/nopenruntime: runtime/main.c runtime/app.c runtime/app.h $(API) $(API_HEADER) $(VM_SOURCES) $(VM_HEADERS) $(BCL_SOURCES) $(BCL_HEADERS) $(BCL_DIR)/host/posix.c $(BCL_DIR)/sdk/native.c $(BCL_SDK)/api1_modules.inc $(BCL2_SOURCES) $(BCL2_HEADERS) $(BCL2_DIR)/host/system.c $(BCL2_DIR)/sdk/native.c $(BCL2_SDK)/api2_modules.inc Makefile
+	$(CC) $(CPPFLAGS) -D_GNU_SOURCE -Iinclude $(BCL_VARS) $(BCL2_VARS) -I"$(NOPEN_RUNTIME)/include" -I"$(NOPEN_RUNTIME)/src" \
 		$(CFLAGS) $(WARNINGS) -fno-fast-math -ffp-contract=off $(LDFLAGS) $(RUNTIME_LINK) \
 		runtime/main.c runtime/app.c $(VM_SOURCES) $(BCL_SOURCES) $(BCL_DIR)/sdk/native.c \
-		$(BCL_DIR)/host/posix.c $(API) -pthread -lm -ldl -o "$@"
+		$(BCL_DIR)/host/posix.c $(BCL2_SOURCES) $(BCL2_DIR)/host/system.c $(BCL2_DIR)/sdk/native.c $(API) -pthread -lm -ldl -o "$@"
 endif
 
 initramfs: all
@@ -91,3 +96,35 @@ api1-shared:
 api1-e2e-shared: runtime api1-sdk api1-shared
 	$(DOTNET) build "$(NOPEN_SCRIPT_DIR)/Compiler" -c Release
 	$(PYTHON) $(BCL_DIR)/tests/e2e.py "$(DOTNET)" "$(NOPEN_SCRIPT_DIR)/Compiler/bin/Release/net10.0/Nopen.Compiler.dll" "$(BUILD_DIR)" "$(BUILD_DIR)/api1-shared"
+
+.PHONY: api2 api2-sdk api2-test api2-sanitize api2-e2e
+api2:
+	$(CMAKE) -S $(BCL2_DIR) -B "$(BUILD_DIR)/api2" -DNPA_RUNTIME_DIR="$(abspath $(NOPEN_RUNTIME))" -DBUILD_TESTING=OFF
+	+$(CMAKE) --build "$(BUILD_DIR)/api2"
+
+$(BCL2_SDK)/api2_modules.inc: $(BCL2_DIR)/sdk/generate.py $(BCL2_DIR)/sdk/modules.tsv $(BCL_DIR)/sdk/generate.py $(BCL_DIR)/sdk/modules.tsv
+	$(PYTHON) $(BCL2_DIR)/sdk/generate.py "$(BCL2_SDK)"
+
+api2-sdk: $(BCL2_SDK)/api2_modules.inc
+
+API2_TEST = $(BUILD_DIR)/api2-test
+API2_TEST_SOURCES = $(wildcard $(BCL2_DIR)/tests/*.c) $(BCL_SOURCES) $(BCL2_SOURCES) $(BCL_DIR)/host/posix.c $(BCL2_DIR)/host/system.c
+API2_TEST_INCLUDES = -I$(BCL_DIR)/include -I$(BCL_DIR)/src -I$(BCL2_DIR)/include -I$(BCL2_DIR)/src
+
+$(API2_TEST): $(API2_TEST_SOURCES) $(BCL_HEADERS) $(BCL2_HEADERS) Makefile | $(BUILD_DIR)
+	$(CC) $(WARNINGS) -pedantic -UNDEBUG $(API2_TEST_INCLUDES) $(CFLAGS) $(API2_TEST_SOURCES) -lm -pthread $(LDFLAGS) -o "$@"
+
+$(API2_TEST)-sanitize: $(API2_TEST_SOURCES) $(BCL_HEADERS) $(BCL2_HEADERS) Makefile | $(BUILD_DIR)
+	$(CC) $(WARNINGS) -pedantic -UNDEBUG $(API2_TEST_INCLUDES) -O1 -g -fno-omit-frame-pointer -fno-pie -no-pie \
+	    -fsanitize=address,undefined $(API2_TEST_SOURCES) -lm -pthread $(LDFLAGS) -o "$@"
+
+api2-test: $(API2_TEST)
+	$(PYTHON) $(BCL2_DIR)/tests/interoperability.py "$(API2_TEST)" "$(BUILD_DIR)"
+
+api2-sanitize: $(API2_TEST)-sanitize
+	ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1 \
+	    $(PYTHON) $(BCL2_DIR)/tests/interoperability.py "$(API2_TEST)-sanitize" "$(BUILD_DIR)"
+
+api2-e2e: runtime api2-sdk
+	$(DOTNET) build "$(NOPEN_SCRIPT_DIR)/Compiler" -c Release
+	$(PYTHON) $(BCL2_DIR)/tests/e2e.py "$(DOTNET)" "$(NOPEN_SCRIPT_DIR)/Compiler/bin/Release/net10.0/Nopen.Compiler.dll" "$(BUILD_DIR)"

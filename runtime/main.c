@@ -130,7 +130,7 @@ static void run_boot_app(const sigset_t *previous)
 
     fprintf(stderr, "nopenruntime: running boot app uid=%ju gid=%ju\n",
             (uintmax_t)geteuid(), (uintmax_t)getegid());
-    _exit(nopenos_run_app(BOOT_APP));
+    _exit(nopenos_run_app(BOOT_APP, NULL));
 }
 
 static pid_t start_boot_app(const sigset_t *previous)
@@ -231,13 +231,40 @@ int main(int argc, char **argv)
     if (getpid() == 1)
         init_system();
 
-    if (argc != 3 || strcmp(argv[1], "run") != 0) {
-        fputs("usage: nopenruntime run <package.app>\n", stderr);
-        return 2;
-    }
+    if (argc < 3 || strcmp(argv[1], "run") != 0)
+        goto usage;
     if (getuid() == 0 || geteuid() == 0) {
         fputs("nopenruntime: run requires an unprivileged user\n", stderr);
         return EXIT_FAILURE;
     }
-    return nopenos_run_app(argv[2]);
+    const char *libraries[64];
+    nopenos_app_options options = {.libraries = libraries};
+    int index = 2;
+    while (index < argc && strncmp(argv[index], "--", 2) == 0) {
+        const char *flag = argv[index++];
+        if (strcmp(flag, "--") == 0)
+            break;
+        if (strcmp(flag, "--console") == 0) {
+            options.console = true;
+        } else if (index < argc && strcmp(flag, "--assets") == 0) {
+            options.assets = argv[index++];
+        } else if (index < argc && strcmp(flag, "--save") == 0) {
+            options.save = argv[index++];
+        } else if (index < argc && strcmp(flag, "--lib") == 0 &&
+                   options.library_count < sizeof(libraries) / sizeof(*libraries)) {
+            libraries[options.library_count++] = argv[index++];
+        } else {
+            goto usage;
+        }
+    }
+    if (index == argc)
+        goto usage;
+    options.args = (const char *const *)(argv + index + 1);
+    options.arg_count = (size_t)(argc - index - 1);
+    return nopenos_run_app(argv[index], &options);
+
+usage:
+    fputs("usage: nopenruntime run [--console] [--assets DIR] [--save DIR] [--lib FILE] package.app [ARG ...]\n",
+          stderr);
+    return 2;
 }

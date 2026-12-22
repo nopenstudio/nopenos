@@ -25,7 +25,7 @@ Init ve `.app` yürütücüsü için [NopenScript](https://github.com/nopenstudi
 
 ```sh
 git clone https://github.com/nopenstudio/NopenScript.git ../NopenScript
-git -C ../NopenScript fetch origin feat/api1-native-context
+git -C ../NopenScript fetch origin main
 git -C ../NopenScript checkout --detach 14155cca948ba7926bf451941372007ff0f77445
 make test-runtime
 make initramfs

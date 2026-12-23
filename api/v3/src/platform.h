@@ -30,12 +30,25 @@ static inline bool n3_mutex_init(n3_mutex *m) { return pthread_mutex_init(m, NUL
 static inline void n3_lock(n3_mutex *m) { pthread_mutex_lock(m); }
 static inline void n3_unlock(n3_mutex *m) { pthread_mutex_unlock(m); }
 static inline void n3_mutex_free(n3_mutex *m) { pthread_mutex_destroy(m); }
+#if defined(__linux__) || defined(__ANDROID__)
+#define N3_WAIT_CLOCK CLOCK_MONOTONIC
+static inline bool n3_cond_init(n3_cond *c) {
+    pthread_condattr_t attr;
+    if (pthread_condattr_init(&attr)) return false;
+    int status = pthread_condattr_setclock(&attr, N3_WAIT_CLOCK);
+    if (!status) status = pthread_cond_init(c, &attr);
+    pthread_condattr_destroy(&attr);
+    return status == 0;
+}
+#else
+#define N3_WAIT_CLOCK CLOCK_REALTIME
 static inline bool n3_cond_init(n3_cond *c) { return pthread_cond_init(c, NULL) == 0; }
+#endif
 static inline void n3_signal(n3_cond *c) { pthread_cond_broadcast(c); }
 static inline void n3_cond_free(n3_cond *c) { pthread_cond_destroy(c); }
 static inline void n3_wait(n3_cond *c, n3_mutex *m) {
     struct timespec t;
-    clock_gettime(CLOCK_REALTIME, &t);
+    clock_gettime(N3_WAIT_CLOCK, &t);
     t.tv_nsec += 20000000;
     if (t.tv_nsec >= 1000000000) { t.tv_sec++; t.tv_nsec -= 1000000000; }
     pthread_cond_timedwait(c, m, &t);

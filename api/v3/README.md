@@ -51,9 +51,8 @@ gömülü host `npa3_policy.max_workers` ile 0–64 seçer. İşçi paketinin ba
 API 1/2/3 yerleşik sağlayıcılarıyla sınırlıdır; harici .nbl veya eklenti yüklenmez.
 
 İşçi içinden `0 >> Görev'deki Mesaj Al` ebeveynin mesajını alır;
-`Veri, 0 >> Görev'deki Mesaj Gönder` ebeveyne gönderir. Son `tut` değeri bir
-`os.bayt` tanıtıcısıysa içeriği sonuç olarak kopyalanır; sonuç yoksa boş bayt
-verilir. Sonuç yalnız başarılı tamamlanmada yayımlanır. `Mesaj Al` kapanmış boş
+`Veri, 0 >> Görev'deki Mesaj Gönder` ebeveyne gönderir. Son geçerli `os.bayt` tanıtıcısı taşıyan `tut` yayınının içeriği sonuç
+olarak kopyalanır; böyle bir yayın yoksa boş bayt verilir. Sonuç yalnız başarılı tamamlanmada yayımlanır. `Mesaj Al` kapanmış boş
 kutuda `NPA_EMPTY`, iptalde `NPA_CANCELLED` verir. Baytlar her yönde kopyalanır;
 hiçbir VM/API nesnesi paylaşılmaz. İki posta kutusunun her biri en fazla 16.384
 mesaj ve 64 MiB taşır; dolu kutu bloklamadan `NPA_LIMIT` verir. Tüketilen baytlar

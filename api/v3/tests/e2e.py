@@ -7,6 +7,10 @@ root = Path(__file__).resolve().parents[3]
 build = root / 'build'
 dotnet, compiler = sys.argv[1:3]
 catalog = json.loads((build / 'api3-sdk/api3.editor.json').read_text())
+for version in (1, 2):
+    for original in (build / f'api{version}-sdk').glob('*.npm2'):
+        assert original.read_bytes() == (build/'api3-sdk'/original.name).read_bytes(), original
+print('PASS manifest_bytes=identical (15 providers)')
 args = []
 for provider, exports in catalog['providers'].items():
     args += ['--native-manifest', str(build / f'api3-sdk/{provider}.npm2')]

@@ -16,5 +16,6 @@
   "linuxZen739Pid1Smoke": "not_run",
   "windowsSmoke": "not_run",
   "androidDeviceSmoke": "not_run",
-  "mergeGate": "blocked_pending_platform_validation"
+  "mergeGate": "blocked_pending_platform_validation",
+  "tsan": "pass"
 }

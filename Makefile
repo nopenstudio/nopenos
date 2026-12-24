@@ -21,9 +21,15 @@ BCL2_HEADERS = $(wildcard $(BCL2_DIR)/include/*.h $(BCL2_DIR)/src/*.h)
 BCL2_SOURCES = $(wildcard $(BCL2_DIR)/src/*.c)
 BCL2_SDK = $(BUILD_DIR)/api2-sdk
 BCL2_VARS = -I$(BCL2_DIR)/include -I$(BCL2_DIR)/src -I$(BCL2_SDK)
+BCL35_DIR = api/v35
+BCL35_HEADERS = $(wildcard $(BCL35_DIR)/include/*.h $(BCL35_DIR)/src/*.h)
+BCL35_SOURCES = $(BCL35_DIR)/src/net_core.c $(BCL35_DIR)/src/net_posix.c $(BCL35_DIR)/src/tls_openssl.c $(BCL35_DIR)/src/http.c $(BCL35_DIR)/src/ws.c
+BCL35_SDK = $(BUILD_DIR)/api35-sdk
+BCL35_VARS = -I$(BCL35_DIR)/include -I$(BCL35_DIR)/src -I$(BCL35_SDK)
+NET_LIBS ?= -lssl -lcrypto
 VM_HEADERS = $(wildcard $(NOPEN_RUNTIME)/src/*.h $(NOPEN_RUNTIME)/include/*.h)
 
-.PHONY: all api runtime initramfs test test-runtime test-boot api1 api1-test api1-sanitize api1-sdk api1-e2e
+.PHONY: all api runtime initramfs test test-runtime test-boot api1 api1-test api1-sanitize api1-sdk api1-e2e api35 api35-sdk api35-test api35-sanitize api35-e2e
 .DELETE_ON_ERROR:
 
 all: api runtime
@@ -48,11 +54,12 @@ $(BUILD_DIR)/nopenruntime:
 	@echo 'NopenScript API 1 Runtime support missing. Set NOPEN_SCRIPT_DIR to the checkout described in README.md.' >&2
 	@exit 1
 else
-$(BUILD_DIR)/nopenruntime: runtime/main.c runtime/app.c runtime/app.h $(API) $(API_HEADER) $(VM_SOURCES) $(VM_HEADERS) $(BCL_SOURCES) $(BCL_HEADERS) $(BCL_DIR)/host/posix.c $(BCL_DIR)/sdk/native.c $(BCL_SDK)/api1_modules.inc $(BCL2_SOURCES) $(BCL2_HEADERS) $(BCL2_DIR)/host/system.c $(BCL2_DIR)/sdk/native.c $(BCL2_SDK)/api2_modules.inc Makefile
-	$(CC) $(CPPFLAGS) -D_GNU_SOURCE -Iinclude $(BCL_VARS) $(BCL2_VARS) -I"$(NOPEN_RUNTIME)/include" -I"$(NOPEN_RUNTIME)/src" \
+$(BUILD_DIR)/nopenruntime: runtime/main.c runtime/app.c runtime/app.h $(API) $(API_HEADER) $(VM_SOURCES) $(VM_HEADERS) $(BCL_SOURCES) $(BCL_HEADERS) $(BCL_DIR)/host/posix.c $(BCL_DIR)/sdk/native.c $(BCL_SDK)/api1_modules.inc $(BCL2_SOURCES) $(BCL2_HEADERS) $(BCL2_DIR)/host/system.c $(BCL2_DIR)/sdk/native.c $(BCL2_SDK)/api2_modules.inc $(BCL35_SOURCES) $(BCL35_HEADERS) $(BCL35_DIR)/sdk/native.c $(BCL35_SDK)/api35_modules.inc Makefile
+	$(CC) $(CPPFLAGS) -D_GNU_SOURCE -Iinclude $(BCL_VARS) $(BCL2_VARS) $(BCL35_VARS) -I"$(NOPEN_RUNTIME)/include" -I"$(NOPEN_RUNTIME)/src" \
 		$(CFLAGS) $(WARNINGS) -fno-fast-math -ffp-contract=off $(LDFLAGS) $(RUNTIME_LINK) \
 		runtime/main.c runtime/app.c $(VM_SOURCES) $(BCL_SOURCES) $(BCL_DIR)/sdk/native.c \
-		$(BCL_DIR)/host/posix.c $(BCL2_SOURCES) $(BCL2_DIR)/host/system.c $(BCL2_DIR)/sdk/native.c $(API) -pthread -lm -ldl -o "$@"
+		$(BCL_DIR)/host/posix.c $(BCL2_SOURCES) $(BCL2_DIR)/host/system.c $(BCL2_DIR)/sdk/native.c \
+		$(BCL35_SOURCES) $(BCL35_DIR)/sdk/native.c $(API) $(NET_LIBS) -pthread -lm -ldl -o "$@"
 endif
 
 initramfs: all
@@ -128,3 +135,34 @@ api2-sanitize: $(API2_TEST)-sanitize
 api2-e2e: runtime api2-sdk
 	$(DOTNET) build "$(NOPEN_SCRIPT_DIR)/Compiler" -c Release
 	$(PYTHON) $(BCL2_DIR)/tests/e2e.py "$(DOTNET)" "$(NOPEN_SCRIPT_DIR)/Compiler/bin/Release/net10.0/Nopen.Compiler.dll" "$(BUILD_DIR)"
+
+$(BCL35_SDK)/api35_modules.inc: $(BCL35_DIR)/sdk/generate.py $(BCL35_DIR)/sdk/modules.tsv $(BCL_DIR)/sdk/generate.py $(BCL_DIR)/sdk/modules.tsv $(BCL2_DIR)/sdk/modules.tsv
+	$(PYTHON) $(BCL35_DIR)/sdk/generate.py "$(BCL35_SDK)"
+
+api35-sdk: $(BCL35_SDK)/api35_modules.inc
+
+api35:
+	$(CMAKE) -S $(BCL35_DIR) -B "$(BUILD_DIR)/api35" -DNPA_RUNTIME_DIR="$(abspath $(NOPEN_RUNTIME))" -DBUILD_TESTING=OFF
+	+$(CMAKE) --build "$(BUILD_DIR)/api35"
+
+API35_TEST = $(BUILD_DIR)/api35-test
+API35_TEST_SOURCES = $(BCL35_DIR)/tests/net_test.c $(BCL_SOURCES) $(BCL2_SOURCES) $(BCL35_SOURCES) $(BCL_DIR)/host/posix.c $(BCL2_DIR)/host/system.c
+API35_TEST_INCLUDES = -I$(BCL_DIR)/include -I$(BCL_DIR)/src -I$(BCL2_DIR)/include -I$(BCL2_DIR)/src -I$(BCL35_DIR)/include -I$(BCL35_DIR)/src
+
+$(API35_TEST): $(API35_TEST_SOURCES) $(BCL_HEADERS) $(BCL2_HEADERS) $(BCL35_HEADERS) Makefile | $(BUILD_DIR)
+	$(CC) $(WARNINGS) -pedantic -UNDEBUG $(API35_TEST_INCLUDES) $(CFLAGS) $(API35_TEST_SOURCES) $(NET_LIBS) -lm -pthread -ldl $(LDFLAGS) -o "$@"
+
+$(API35_TEST)-sanitize: $(API35_TEST_SOURCES) $(BCL_HEADERS) $(BCL2_HEADERS) $(BCL35_HEADERS) Makefile | $(BUILD_DIR)
+	$(CC) $(WARNINGS) -pedantic -UNDEBUG $(API35_TEST_INCLUDES) -O1 -g -fno-omit-frame-pointer -fno-pie -no-pie \
+	    -fsanitize=address,undefined $(API35_TEST_SOURCES) $(NET_LIBS) -lm -pthread -ldl $(LDFLAGS) -o "$@"
+
+api35-test: $(API35_TEST)
+	"$(API35_TEST)"
+
+api35-sanitize: $(API35_TEST)-sanitize
+	ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1 "$(API35_TEST)-sanitize"
+
+api35-e2e: runtime api35-sdk
+	$(DOTNET) build "$(NOPEN_SCRIPT_DIR)/Compiler" -c Release
+	$(PYTHON) $(BCL35_DIR)/tests/e2e.py "$(DOTNET)" "$(NOPEN_SCRIPT_DIR)/Compiler/bin/Release/net10.0/Nopen.Compiler.dll" "$(BUILD_DIR)"
+

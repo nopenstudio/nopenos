@@ -1,0 +1,16 @@
+# provider|canonical module alias|operation|arguments|result
+os.gorev|Görev.İşçi Başlat|start|T|I
+os.gorev|Görev.Mesaj Gönder|send|II|N
+os.gorev|Görev.Mesaj Al|receive|I|I
+os.gorev|Görev.Sonuç Bekle|result|I|I
+os.gorev|Görev.İşçi Durdur|stop|I|N
+os.gorev|Görev.Durum Sor|status|I|I
+os.dongu|Döngü.Süre Kur|timer|I|I
+os.dongu|Döngü.Aralık Kur|interval|I|I
+os.dongu|Döngü.Olay Bekle|event||I
+os.dongu|Döngü.İptal Et|cancel|I|N
+os.dongu|Döngü.Nazik Uyu|sleep|I|N
+os.cekirdek|Çekirdek.Sayı Al|count||I
+os.cekirdek|Çekirdek.Yapı Sor|topology||L
+os.cekirdek|Çekirdek.Görev Sabitle|pin|PII|I
+os.cekirdek|Çekirdek.Sabit Çöz|unpin|PI|I

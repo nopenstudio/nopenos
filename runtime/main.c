@@ -246,6 +246,8 @@ int main(int argc, char **argv)
             break;
         if (strcmp(flag, "--console") == 0) {
             options.console = true;
+        } else if (strcmp(flag, "--affinity") == 0) {
+            options.affinity = true;
         } else if (strcmp(flag, "--random") == 0) {
             options.random = true;
         } else if (index < argc && strcmp(flag, "--assets") == 0) {
@@ -266,7 +268,7 @@ int main(int argc, char **argv)
     return nopenos_run_app(argv[index], &options);
 
 usage:
-    fputs("usage: nopenruntime run [--console] [--random] [--assets DIR] [--save DIR] [--lib FILE] package.app [ARG ...]\n",
+    fputs("usage: nopenruntime run [--console] [--random] [--affinity] [--assets DIR] [--save DIR] [--lib FILE] package.app [ARG ...]\n",
           stderr);
     return 2;
 }

@@ -1,0 +1,15 @@
+NopenOS API 3 — ABI 1.1, zero external runtime dependencies beyond platform C/OS.
+API 1: 9 providers / 110 verbs. API 2A: 6 providers / 80 verbs.
+API 3: 3 providers / 15 verbs. Total: 18 providers / 205 verbs.
+Canonical API3 providers: os.gorev, os.dongu, os.cekirdek.
+All new verbs use spaced Turkish names; old NPM2 bytes remain identical.
+Each actor owns its own nopen_runtime_t and nopen_api_ctx_t. Copied os.bayt
+mailboxes only. Bounded workers and mailboxes; atomic cancellation and joins.
+Worker 0 denotes the parent endpoint inside a child. Worker sources must be
+precompiled to .app. Host resolution is explicit and sandboxed.
+Event loop: monotonic timers, repeating timers, cancellation, blocking OS idle
+waits and an owner-thread host poll hook for future API2B network integration.
+CPU affinity: explicit host policy plus POLICY_REQUEST os.gorev.cekirdek;
+unsupported/denied C calls return applied=false without scheduling changes.
+See api/v3/README.md, STATUS_SOURCES.md and project-status.json for exact
+signatures, limits, validation evidence and outstanding platform DoD gates.

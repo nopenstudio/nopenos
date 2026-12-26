@@ -7,7 +7,7 @@
 typedef struct {
     const char *assets;
     const char *save;
-    bool console, random;
+    bool console, random, affinity;
     const char *const *libraries;
     size_t library_count;
     const char *const *args;

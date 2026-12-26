@@ -1,0 +1,21 @@
+{
+  "api": 3,
+  "abi": "1.1",
+  "providers": 18,
+  "verbs": 205,
+  "api3Providers": 3,
+  "api3Verbs": 15,
+  "manifest_bytes": "identical",
+  "parserTests": 6,
+  "isolatedWorkers": 8,
+  "messageRoundtrips": 10000,
+  "asan": "pass",
+  "ubsan": "pass",
+  "lsan": "pass",
+  "androidNdkR27dArm64Build": "pass",
+  "linuxZen739Pid1Smoke": "not_run",
+  "windowsSmoke": "not_run",
+  "androidDeviceSmoke": "not_run",
+  "mergeGate": "blocked_pending_platform_validation",
+  "tsan": "pass"
+}

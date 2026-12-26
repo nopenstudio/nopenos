@@ -1,0 +1,8 @@
+oluştur |Sıra|: 0.
+Veri: 0 >> Görev'deki Mesaj Al.
+Veri, 0 >> Görev'deki Mesaj Gönder.
+Veri >> Bayt'taki Kapat.
+Sıra: Sıra'nın değeri + 1.
+Sıra'nın değeri = 1250 değil ise tekrarla.
+Yanıt: "bitti" >> Bayt'taki Metinden.
+Yanıt tut.

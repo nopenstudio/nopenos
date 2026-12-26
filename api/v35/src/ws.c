@@ -640,6 +640,11 @@ npa_status npa_ws_poll(nopen_api_ctx_t *ctx, npa_handle h,
         *event_out = NPA_WS_EVENT_TIMEOUT;
         return NPA_OK;
     }
+    if (rc == NPA_IO && ws->closed) {
+        npa35_buf_wipe_free(&payload);
+        *event_out = NPA_WS_EVENT_CLOSED;
+        return NPA_OK;
+    }
     if (rc != NPA_OK) {
         npa35_buf_wipe_free(&payload);
         return rc;

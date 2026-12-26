@@ -5,6 +5,8 @@
 #include <string.h>
 
 #define WS_GUID "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
+#define NPA_WS_MAX_FRAGMENTS 1024u
+#define NPA_WS_MAX_CONSECUTIVE_PINGS 32u
 
 typedef struct {
     npa35_conn conn;
@@ -14,6 +16,7 @@ typedef struct {
     size_t rx_cap;
     npa_builder frag;
     unsigned frag_opcode;
+    size_t frag_count;
     bool has_pending;
     npa_ws_event pending_event;
     npa_buf pending_payload;
@@ -29,9 +32,12 @@ static void ws_drop(nopen_api_ctx_t *ctx, void *data)
     if (!ws)
         return;
     npa35_transport_close(ctx, &ws->conn);
+    /* F6: Wipe WebSocket receive/fragment buffers before freeing. */
+    npa35_wipe(ws->rx, ws->rx_cap);
     free(ws->rx);
+    npa35_wipe(ws->frag.data, ws->frag.cap);
     free(ws->frag.data);
-    npa_buf_free(&ws->pending_payload);
+    npa35_buf_wipe_free(&ws->pending_payload);
     free(ws);
 }
 
@@ -46,7 +52,6 @@ static npa_status ws_rx_ensure(nopen_api_ctx_t *ctx, ws_obj *ws, size_t need, ui
     while (ws->rx_len - ws->rx_pos < need) {
         if (npa_cancelled(ctx))
             return NPA_CANCELLED;
-        /* Compact buffer when empty or consumed half. */
         if (ws->rx_pos > 0) {
             size_t avail = ws->rx_len - ws->rx_pos;
             if (avail > 0)
@@ -94,7 +99,7 @@ static npa_status ws_rx_ensure(nopen_api_ctx_t *ctx, ws_obj *ws, size_t need, ui
 
 static npa_status ws_send_raw_frame(nopen_api_ctx_t *ctx, ws_obj *ws,
                                     unsigned opcode, const void *payload, size_t len,
-                                    uint32_t timeout_ms)
+                                    uint32_t timeout_ms, bool allow_zero_nonblock)
 {
     if (opcode >= 0x8 && len > 125u)
         return NPA_RANGE;
@@ -125,32 +130,46 @@ static npa_status ws_send_raw_frame(nopen_api_ctx_t *ctx, ws_obj *ws,
     memcpy(hdr + hlen, mask, 4);
     hlen += 4;
 
-    uint32_t eff_to = timeout_ms ? timeout_ms : NPA_NET_DEFAULT_TIMEOUT_MS;
-    uint64_t deadline = npa_plat_now_ms() + eff_to;
+    bool has_deadline = !(allow_zero_nonblock && timeout_ms == 0);
+    uint32_t eff_to = has_deadline ? (timeout_ms ? timeout_ms : NPA_NET_DEFAULT_TIMEOUT_MS) : 0;
+    uint64_t deadline = has_deadline ? npa_plat_now_ms() + eff_to : 0;
+
     rc = npa35_transport_write_all(ctx, &ws->conn, hdr, hlen, eff_to);
-    if (rc != NPA_OK)
+    if (rc != NPA_OK) {
+        npa35_wipe(mask, sizeof(mask));
         return rc;
+    }
 
     const unsigned char *src = payload;
     unsigned char chunk[8192];
     size_t off = 0;
     while (off < len) {
-        if (npa_cancelled(ctx))
-            return NPA_CANCELLED;
-        uint64_t now = npa_plat_now_ms();
-        if (now >= deadline)
-            return NPA_EMPTY;
+        if (npa_cancelled(ctx)) {
+            rc = NPA_CANCELLED;
+            break;
+        }
+        uint32_t rem = 0;
+        if (has_deadline) {
+            uint64_t now = npa_plat_now_ms();
+            if (now >= deadline) {
+                rc = NPA_EMPTY;
+                break;
+            }
+            rem = (uint32_t)(deadline - now);
+        }
         size_t take = len - off;
         if (take > sizeof(chunk))
             take = sizeof(chunk);
         for (size_t i = 0; i < take; ++i)
             chunk[i] = (unsigned char)(src[off + i] ^ mask[(off + i) & 3u]);
-        rc = npa35_transport_write_all(ctx, &ws->conn, chunk, take, (uint32_t)(deadline - now));
+        rc = npa35_transport_write_all(ctx, &ws->conn, chunk, take, rem);
         if (rc != NPA_OK)
-            return rc;
+            break;
         off += take;
     }
-    return NPA_OK;
+    npa35_wipe(chunk, sizeof(chunk));
+    npa35_wipe(mask, sizeof(mask));
+    return rc;
 }
 
 static bool token_list_has(npa_span val, npa_span tok)
@@ -191,10 +210,10 @@ npa_status npa_ws_connect(nopen_api_ctx_t *ctx, npa_handle grant,
     if (rc != NPA_OK)
         return rc;
 
+    /* F8: Single absolute deadline across DNS + TCP + TLS + WS handshake. */
     uint32_t eff_to = timeout_ms ? timeout_ms : st->default_timeout_ms;
     uint64_t deadline = npa_plat_now_ms() + eff_to;
 
-    /* Generate 16-byte CSPRNG Sec-WebSocket-Key and expected Sec-WebSocket-Accept. */
     unsigned char raw_key[16];
     rc = npa_plat_random(ctx, raw_key, sizeof(raw_key));
     if (rc != NPA_OK) {
@@ -203,6 +222,7 @@ npa_status npa_ws_connect(nopen_api_ctx_t *ctx, npa_handle grant,
     }
     npa_buf ws_key = {0};
     rc = npa_base64_encode((npa_span){(const char *)raw_key, sizeof(raw_key)}, &ws_key);
+    npa35_wipe(raw_key, sizeof(raw_key));
     if (rc != NPA_OK) {
         npa35_url_free(&u);
         return rc;
@@ -214,15 +234,16 @@ npa_status npa_ws_connect(nopen_api_ctx_t *ctx, npa_handle grant,
     memcpy(accept_in + ws_key.len, WS_GUID, guid_len);
     unsigned char sha1_digest[20];
     npa35_sha1((const unsigned char *)accept_in, ws_key.len + guid_len, sha1_digest);
+    npa35_wipe(accept_in, sizeof(accept_in));
     npa_buf expected_accept = {0};
     rc = npa_base64_encode((npa_span){(const char *)sha1_digest, sizeof(sha1_digest)}, &expected_accept);
+    npa35_wipe(sha1_digest, sizeof(sha1_digest));
     if (rc != NPA_OK) {
-        npa_buf_free(&ws_key);
+        npa35_buf_wipe_free(&ws_key);
         npa35_url_free(&u);
         return rc;
     }
 
-    /* Validate optional extra headers (lines of "Name: Value") before connecting. */
     npa_builder req = {0};
     rc = npa_add(&req, "GET ", 4, st->max_header_bytes);
     if (rc == NPA_OK) rc = npa_add(&req, u.target, strlen(u.target), st->max_header_bytes);
@@ -282,15 +303,20 @@ npa_status npa_ws_connect(nopen_api_ctx_t *ctx, npa_handle grant,
 
     ws_obj *ws = NULL;
     if (rc == NPA_OK) {
-        ws = calloc(1, sizeof(*ws));
-        if (!ws) {
-            rc = NPA_NOMEM;
+        uint64_t now = npa_plat_now_ms();
+        if (now >= deadline) {
+            rc = NPA_EMPTY;
         } else {
-            ws->conn.sock = NPA_INVALID_SOCK;
-            ws->max_message_bytes = st->max_ws_message_bytes;
-            uint32_t proto = u.is_tls ? NPA_NET_PROTO_WSS : NPA_NET_PROTO_WS;
-            rc = npa35_transport_open(ctx, grant, proto, u.host, u.port,
-                                      u.is_tls, false, eff_to, &ws->conn);
+            ws = calloc(1, sizeof(*ws));
+            if (!ws) {
+                rc = NPA_NOMEM;
+            } else {
+                ws->conn.sock = NPA_INVALID_SOCK;
+                ws->max_message_bytes = st->max_ws_message_bytes;
+                uint32_t proto = u.is_tls ? NPA_NET_PROTO_WSS : NPA_NET_PROTO_WS;
+                rc = npa35_transport_open(ctx, grant, proto, u.host, u.port,
+                                          u.is_tls, false, (uint32_t)(deadline - now), &ws->conn);
+            }
         }
     }
 
@@ -302,7 +328,6 @@ npa_status npa_ws_connect(nopen_api_ctx_t *ctx, npa_handle grant,
             rc = npa35_transport_write_all(ctx, &ws->conn, req.data, req.len, (uint32_t)(deadline - now));
     }
 
-    /* Read 101 Switching Protocols response, keeping any trailing WS bytes in ws->rx. */
     size_t hdr_end = 0;
     bool found_end = false;
     while (rc == NPA_OK && !found_end) {
@@ -326,20 +351,21 @@ npa_status npa_ws_connect(nopen_api_ctx_t *ctx, npa_handle grant,
     if (rc == NPA_OK) {
         const char *resp = (const char *)ws->rx;
         const char *crlf = memchr(resp, '\n', hdr_end);
-        if (!crlf || (size_t)(crlf - resp) < 12 ||
-            memcmp(resp, "HTTP/1.1 101", 12) != 0) {
+        size_t slen = crlf ? (size_t)(crlf - resp) : 0;
+        /* F7: Require exact "HTTP/1.1 101 " status code delimiter. */
+        if (!crlf || slen < 13 || memcmp(resp, "HTTP/1.1 101 ", 13) != 0) {
             rc = NPA_IO;
         } else {
-            size_t off = (size_t)(crlf - resp) + 1u;
+            size_t off = slen + 1u;
             npa_span hdrs = {resp + off, hdr_end - off};
             npa_span upg = {0}, con = {0}, acc = {0};
+            /* F7: Constant-time Sec-WebSocket-Accept comparison. */
             if (npa35_header_find(hdrs, NPA_LITERAL("Upgrade"), &upg) != NPA_OK ||
                 !npa35_ascii_ieq(upg, NPA_LITERAL("websocket")) ||
                 npa35_header_find(hdrs, NPA_LITERAL("Connection"), &con) != NPA_OK ||
                 !token_list_has(con, NPA_LITERAL("upgrade")) ||
                 npa35_header_find(hdrs, NPA_LITERAL("Sec-WebSocket-Accept"), &acc) != NPA_OK ||
-                acc.len != expected_accept.len ||
-                memcmp(acc.data, expected_accept.data, expected_accept.len) != 0) {
+                !npa2_constant_equal(acc, (npa_span){expected_accept.data, expected_accept.len})) {
                 rc = NPA_DENIED;
             } else {
                 ws->rx_pos = hdr_end;
@@ -347,9 +373,11 @@ npa_status npa_ws_connect(nopen_api_ctx_t *ctx, npa_handle grant,
         }
     }
 
+    /* F6: Wipe upgrade request buffer (may contain Authorization) and WS key before freeing. */
+    npa35_wipe(req.data, req.cap);
     free(req.data);
-    npa_buf_free(&ws_key);
-    npa_buf_free(&expected_accept);
+    npa35_buf_wipe_free(&ws_key);
+    npa35_buf_wipe_free(&expected_accept);
     npa35_url_free(&u);
 
     if (rc != NPA_OK) {
@@ -375,7 +403,7 @@ npa_status npa_ws_send(nopen_api_ctx_t *ctx, npa_handle h,
         return NPA_DENIED;
     if (ws->closed || ws->close_sent)
         return NPA_IO;
-    return ws_send_raw_frame(ctx, ws, binary ? 0x2u : 0x1u, payload.data, payload.len, timeout_ms);
+    return ws_send_raw_frame(ctx, ws, binary ? 0x2u : 0x1u, payload.data, payload.len, timeout_ms, false);
 }
 
 npa_status npa_ws_ping(nopen_api_ctx_t *ctx, npa_handle h,
@@ -390,7 +418,7 @@ npa_status npa_ws_ping(nopen_api_ctx_t *ctx, npa_handle h,
         return NPA_DENIED;
     if (ws->closed || ws->close_sent)
         return NPA_IO;
-    return ws_send_raw_frame(ctx, ws, 0x9u, payload.data, payload.len, timeout_ms);
+    return ws_send_raw_frame(ctx, ws, 0x9u, payload.data, payload.len, timeout_ms, false);
 }
 
 static npa_status ws_read_next(nopen_api_ctx_t *ctx, ws_obj *ws, uint32_t timeout_ms,
@@ -410,6 +438,7 @@ static npa_status ws_read_next(nopen_api_ctx_t *ctx, ws_obj *ws, uint32_t timeou
 
     bool has_deadline = timeout_ms > 0;
     uint64_t deadline = has_deadline ? npa_plat_now_ms() + timeout_ms : 0;
+    unsigned ping_count = 0;
 
     for (;;) {
         if (npa_cancelled(ctx))
@@ -431,7 +460,6 @@ static npa_status ws_read_next(nopen_api_ctx_t *ctx, ws_obj *ws, uint32_t timeou
         bool masked = (b1 & 0x80u) != 0;
         uint64_t plen = b1 & 0x7Fu;
 
-        /* RFC 6455: RSV must be 0 without negotiated extensions; server frames MUST NOT be masked. */
         if (rsv != 0 || masked)
             return NPA_IO;
 
@@ -478,18 +506,29 @@ static npa_status ws_read_next(nopen_api_ctx_t *ctx, ws_obj *ws, uint32_t timeou
         ws->rx_pos += hdr_len + frame_len;
 
         if (opcode == 0x9u) {
-            /* Ping: immediately send RFC 6455 Pong with identical payload, then keep waiting. */
-            uint32_t rem = has_deadline && npa_plat_now_ms() < deadline
-                               ? (uint32_t)(deadline - npa_plat_now_ms())
-                               : 2000u;
-            rc = ws_send_raw_frame(ctx, ws, 0xAu, frame_data, frame_len, rem);
+            /* F7: Cap consecutive pings per receive call and keep timeout_ms=0 non-blocking. */
+            if (++ping_count > NPA_WS_MAX_CONSECUTIVE_PINGS)
+                return NPA_LIMIT;
+            uint32_t rem = 0;
+            if (has_deadline) {
+                uint64_t now = npa_plat_now_ms();
+                if (now >= deadline) {
+                    *event_out = NPA_WS_EVENT_TIMEOUT;
+                    return NPA_EMPTY;
+                }
+                rem = (uint32_t)(deadline - now);
+            }
+            rc = ws_send_raw_frame(ctx, ws, 0xAu, frame_data, frame_len, rem, !has_deadline);
+            if (rc == NPA_EMPTY && !has_deadline) {
+                *event_out = NPA_WS_EVENT_TIMEOUT;
+                return NPA_EMPTY;
+            }
             if (rc != NPA_OK)
                 return rc;
             continue;
         }
 
         if (opcode == 0xAu) {
-            /* Pong */
             rc = npa_alloc_buf(frame_len, payload_out);
             if (rc != NPA_OK)
                 return rc;
@@ -500,7 +539,9 @@ static npa_status ws_read_next(nopen_api_ctx_t *ctx, ws_obj *ws, uint32_t timeou
         }
 
         if (opcode == 0x8u) {
-            /* Close */
+            /* F7: RFC 6455 §5.5.1 forbids 1-byte Close payload. */
+            if (frame_len == 1u)
+                return NPA_IO;
             uint16_t code = 1005u;
             npa_span reason = {0};
             if (frame_len >= 2u) {
@@ -511,8 +552,9 @@ static npa_status ws_read_next(nopen_api_ctx_t *ctx, ws_obj *ws, uint32_t timeou
             ws->closed = true;
             if (!ws->close_sent) {
                 unsigned char reply[2] = {(unsigned char)(code >> 8), (unsigned char)(code & 0xFFu)};
+                uint32_t creply_to = has_deadline ? 1000u : 0u;
                 (void)ws_send_raw_frame(ctx, ws, 0x8u, frame_len >= 2u ? reply : NULL,
-                                        frame_len >= 2u ? 2u : 0u, 1000u);
+                                        frame_len >= 2u ? 2u : 0u, creply_to, !has_deadline);
                 ws->close_sent = true;
             }
             rc = npa_alloc_buf(reason.len, payload_out);
@@ -537,6 +579,7 @@ static npa_status ws_read_next(nopen_api_ctx_t *ctx, ws_obj *ws, uint32_t timeou
                 return NPA_OK;
             }
             ws->frag_opcode = opcode;
+            ws->frag_count = 1u;
             ws->frag.len = 0;
             rc = npa_add(&ws->frag, (const char *)frame_data, frame_len, ws->max_message_bytes);
             if (rc != NPA_OK)
@@ -547,12 +590,16 @@ static npa_status ws_read_next(nopen_api_ctx_t *ctx, ws_obj *ws, uint32_t timeou
         if (opcode == 0x0u) {
             if (ws->frag_opcode == 0)
                 return NPA_IO;
+            /* F7: Reject 0-byte / excessive fragmentation bombs. */
+            if (++ws->frag_count > NPA_WS_MAX_FRAGMENTS)
+                return NPA_LIMIT;
             rc = npa_add(&ws->frag, (const char *)frame_data, frame_len, ws->max_message_bytes);
             if (rc != NPA_OK)
                 return rc;
             if (fin) {
                 unsigned orig = ws->frag_opcode;
                 ws->frag_opcode = 0;
+                ws->frag_count = 0;
                 rc = npa_finish(&ws->frag, payload_out);
                 if (rc != NPA_OK)
                     return rc;
@@ -562,7 +609,6 @@ static npa_status ws_read_next(nopen_api_ctx_t *ctx, ws_obj *ws, uint32_t timeou
             continue;
         }
 
-        /* Unknown opcode */
         return NPA_IO;
     }
 }
@@ -595,7 +641,7 @@ npa_status npa_ws_poll(nopen_api_ctx_t *ctx, npa_handle h,
         return NPA_OK;
     }
     if (rc != NPA_OK) {
-        npa_buf_free(&payload);
+        npa35_buf_wipe_free(&payload);
         return rc;
     }
     ws->has_pending = true;
@@ -652,10 +698,9 @@ npa_status npa_ws_close(nopen_api_ctx_t *ctx, npa_handle h,
             }
         }
         uint32_t eff_to = timeout_ms ? timeout_ms : 2000u;
-        (void)ws_send_raw_frame(ctx, ws, 0x8u, payload, plen, eff_to);
+        (void)ws_send_raw_frame(ctx, ws, 0x8u, payload, plen, eff_to, false);
         ws->close_sent = true;
 
-        /* Best-effort wait for server Close reply within short timeout. */
         uint64_t deadline = npa_plat_now_ms() + (eff_to > 1000u ? 1000u : eff_to);
         while (!ws->closed && !npa_cancelled(ctx)) {
             uint64_t now = npa_plat_now_ms();
@@ -664,7 +709,7 @@ npa_status npa_ws_close(nopen_api_ctx_t *ctx, npa_handle h,
             npa_ws_event ev = NPA_WS_EVENT_TIMEOUT;
             npa_buf tmp = {0};
             npa_status rc = ws_read_next(ctx, ws, (uint32_t)(deadline - now), &ev, &tmp);
-            npa_buf_free(&tmp);
+            npa35_buf_wipe_free(&tmp);
             if (rc != NPA_OK || ev == NPA_WS_EVENT_CLOSED)
                 break;
         }

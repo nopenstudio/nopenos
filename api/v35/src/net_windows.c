@@ -1,5 +1,8 @@
 #ifdef _WIN32
 
+#ifndef _WIN32_WINNT
+#define _WIN32_WINNT 0x0602
+#endif
 #define WIN32_LEAN_AND_MEAN
 #include <winsock2.h>
 #include <ws2tcpip.h>
@@ -12,40 +15,129 @@
 #include <stdlib.h>
 #include <string.h>
 
-typedef struct {
-    bool wsa_started;
-} win_net_state;
+static void tracker_release(npa_dns_tracker *tr)
+{
+    if (!tr)
+        return;
+    if (atomic_fetch_sub_explicit(&tr->refs, 1u, memory_order_acq_rel) == 1u) {
+        if (tr->wsa_owned)
+            WSACleanup();
+        free(tr);
+    }
+}
 
 npa_status npa_plat_net_init(void **platform_data)
 {
     if (!platform_data)
         return NPA_INVALID;
-    win_net_state *st = calloc(1, sizeof(*st));
-    if (!st)
+    npa_dns_tracker *tr = calloc(1, sizeof(*tr));
+    if (!tr)
         return NPA_NOMEM;
     WSADATA wsa;
     if (WSAStartup(MAKEWORD(2, 2), &wsa) != 0) {
-        free(st);
+        free(tr);
         return NPA_IO;
     }
-    st->wsa_started = true;
-    *platform_data = st;
+    atomic_init(&tr->active, 0u);
+    atomic_init(&tr->refs, 1u);
+    tr->wsa_owned = true;
+    *platform_data = tr;
     return NPA_OK;
 }
 
 void npa_plat_net_cleanup(void *platform_data)
 {
-    win_net_state *st = platform_data;
-    if (!st)
-        return;
-    if (st->wsa_started)
-        WSACleanup();
-    free(st);
+    tracker_release((npa_dns_tracker *)platform_data);
 }
 
 uint64_t npa_plat_now_ms(void)
 {
     return (uint64_t)GetTickCount64();
+}
+
+bool npa_plat_is_ip_literal(const char *host)
+{
+    if (!host || !*host)
+        return false;
+    struct in_addr v4;
+    struct in6_addr v6;
+    return inet_pton(AF_INET, host, &v4) == 1 || inet_pton(AF_INET6, host, &v6) == 1;
+}
+
+static bool ipv4_bytes_private(const unsigned char b[4])
+{
+    uint32_t ip = ((uint32_t)b[0] << 24) | ((uint32_t)b[1] << 16) |
+                  ((uint32_t)b[2] << 8) | (uint32_t)b[3];
+    if ((ip >> 24) == 0u || (ip >> 24) == 10u || (ip >> 24) == 127u)
+        return true;
+    if ((ip & 0xFFC00000u) == 0x64400000u || (ip >> 16) == 0xA9FEu ||
+        (ip & 0xFFF00000u) == 0xAC100000u || (ip >> 16) == 0xC0A8u ||
+        (ip >> 28) >= 14u)
+        return true;
+    return false;
+}
+
+bool npa_plat_ip_is_private(bool is_ipv6, const unsigned char *b)
+{
+    if (!b)
+        return true;
+    if (!is_ipv6)
+        return ipv4_bytes_private(b);
+
+    bool all_zero = true;
+    for (int i = 0; i < 16; ++i) {
+        if (b[i] != 0) {
+            all_zero = false;
+            break;
+        }
+    }
+    if (all_zero)
+        return true;
+
+    bool prefix12_zero = true;
+    for (int i = 0; i < 12; ++i) {
+        if (b[i] != 0) {
+            prefix12_zero = false;
+            break;
+        }
+    }
+    if (prefix12_zero) {
+        if (b[12] == 0 && b[13] == 0 && b[14] == 0 && b[15] == 1)
+            return true;
+        return ipv4_bytes_private(b + 12);
+    }
+
+    bool v4mapped = true;
+    for (int i = 0; i < 10; ++i) {
+        if (b[i] != 0) {
+            v4mapped = false;
+            break;
+        }
+    }
+    if (v4mapped && b[10] == 0xFFu && b[11] == 0xFFu)
+        return ipv4_bytes_private(b + 12);
+    if ((b[0] & 0xFEu) == 0xFCu)
+        return true;
+    if (b[0] == 0xFEu && (b[1] & 0xC0u) == 0x80u)
+        return true;
+    if (b[0] == 0xFFu)
+        return true;
+    return false;
+}
+
+static bool sockaddr_is_private(const struct sockaddr *sa)
+{
+    if (!sa)
+        return true;
+    if (sa->sa_family == AF_INET) {
+        const struct sockaddr_in *s4 = (const struct sockaddr_in *)sa;
+        return npa_plat_ip_is_private(false, (const unsigned char *)&s4->sin_addr);
+    }
+    if (sa->sa_family == AF_INET6) {
+        const struct sockaddr_in6 *s6 = (const struct sockaddr_in6 *)sa;
+        return npa_plat_ip_is_private(true, (const unsigned char *)&s6->sin6_addr);
+    }
+    return true;
 }
 
 npa_status npa_plat_random(nopen_api_ctx_t *ctx, unsigned char *out, size_t len)
@@ -126,6 +218,7 @@ static npa_status connect_addr(nopen_api_ctx_t *ctx, int family, int socktype, i
 typedef struct {
     CRITICAL_SECTION cs;
     HANDLE event;
+    npa_dns_tracker *tracker;
     char host[256];
     char port[16];
     int socktype;
@@ -140,6 +233,7 @@ static void win_dns_release(win_dns_job *job)
     if (InterlockedDecrement(&job->refs) == 0) {
         if (job->res)
             freeaddrinfo(job->res);
+        tracker_release(job->tracker);
         CloseHandle(job->event);
         DeleteCriticalSection(&job->cs);
         free(job);
@@ -164,25 +258,49 @@ static DWORD WINAPI win_dns_worker(LPVOID arg)
     LeaveCriticalSection(&job->cs);
     SetEvent(job->event);
 
+    if (job->tracker)
+        atomic_fetch_sub_explicit(&job->tracker->active, 1u, memory_order_acq_rel);
     win_dns_release(job);
     return 0;
 }
 
-static npa_status resolve_cancellable(nopen_api_ctx_t *ctx, const char *host, uint16_t port,
+static npa_status resolve_cancellable(nopen_api_ctx_t *ctx, npa_dns_tracker *tr,
+                                      const char *host, uint16_t port,
                                       int socktype, uint64_t deadline_ms, struct addrinfo **out)
 {
     size_t hlen = strlen(host);
     if (hlen == 0 || hlen >= 256)
         return NPA_INVALID;
+
+    if (tr) {
+        unsigned cur = atomic_load_explicit(&tr->active, memory_order_acquire);
+        for (;;) {
+            if (cur >= NPA_NET_MAX_DNS_THREADS)
+                return NPA_LIMIT;
+            if (atomic_compare_exchange_weak_explicit(&tr->active, &cur, cur + 1u,
+                                                      memory_order_acq_rel, memory_order_acquire))
+                break;
+        }
+    }
+
     win_dns_job *job = calloc(1, sizeof(*job));
-    if (!job)
+    if (!job) {
+        if (tr)
+            atomic_fetch_sub_explicit(&tr->active, 1u, memory_order_acq_rel);
         return NPA_NOMEM;
+    }
     InitializeCriticalSection(&job->cs);
     job->event = CreateEventW(NULL, TRUE, FALSE, NULL);
     if (!job->event) {
+        if (tr)
+            atomic_fetch_sub_explicit(&tr->active, 1u, memory_order_acq_rel);
         DeleteCriticalSection(&job->cs);
         free(job);
         return NPA_IO;
+    }
+    if (tr) {
+        atomic_fetch_add_explicit(&tr->refs, 1u, memory_order_relaxed);
+        job->tracker = tr;
     }
     memcpy(job->host, host, hlen + 1);
     snprintf(job->port, sizeof(job->port), "%u", (unsigned)port);
@@ -191,6 +309,8 @@ static npa_status resolve_cancellable(nopen_api_ctx_t *ctx, const char *host, ui
 
     HANDLE th = CreateThread(NULL, 0, win_dns_worker, job, 0, NULL);
     if (!th) {
+        if (tr)
+            atomic_fetch_sub_explicit(&tr->active, 1u, memory_order_acq_rel);
         job->refs = 1;
         win_dns_release(job);
         return NPA_IO;
@@ -230,8 +350,10 @@ static npa_status resolve_cancellable(nopen_api_ctx_t *ctx, const char *host, ui
     return st;
 }
 
-npa_status npa_plat_connect(nopen_api_ctx_t *ctx, const char *host, uint16_t port,
-                            bool udp, uint32_t timeout_ms, npa_sock_t *out_sock)
+npa_status npa_plat_connect(nopen_api_ctx_t *ctx, void *platform_data,
+                            const char *host, uint16_t port,
+                            bool udp, bool reject_private_resolved,
+                            uint32_t timeout_ms, npa_sock_t *out_sock)
 {
     if (!host || !*host || port == 0 || !out_sock)
         return NPA_INVALID;
@@ -244,6 +366,8 @@ npa_status npa_plat_connect(nopen_api_ctx_t *ctx, const char *host, uint16_t por
 
     struct in_addr v4;
     if (inet_pton(AF_INET, host, &v4) == 1) {
+        if (reject_private_resolved && npa_plat_ip_is_private(false, (const unsigned char *)&v4))
+            return NPA_DENIED;
         struct sockaddr_in sa;
         memset(&sa, 0, sizeof(sa));
         sa.sin_family = AF_INET;
@@ -255,6 +379,8 @@ npa_status npa_plat_connect(nopen_api_ctx_t *ctx, const char *host, uint16_t por
     }
     struct in6_addr v6;
     if (inet_pton(AF_INET6, host, &v6) == 1) {
+        if (reject_private_resolved && npa_plat_ip_is_private(true, (const unsigned char *)&v6))
+            return NPA_DENIED;
         struct sockaddr_in6 sa6;
         memset(&sa6, 0, sizeof(sa6));
         sa6.sin6_family = AF_INET6;
@@ -266,9 +392,19 @@ npa_status npa_plat_connect(nopen_api_ctx_t *ctx, const char *host, uint16_t por
     }
 
     struct addrinfo *list = NULL;
-    npa_status st = resolve_cancellable(ctx, host, port, socktype, deadline, &list);
+    npa_status st = resolve_cancellable(ctx, (npa_dns_tracker *)platform_data,
+                                        host, port, socktype, deadline, &list);
     if (st != NPA_OK)
         return st;
+
+    if (reject_private_resolved) {
+        for (struct addrinfo *ai = list; ai; ai = ai->ai_next) {
+            if (sockaddr_is_private(ai->ai_addr)) {
+                freeaddrinfo(list);
+                return NPA_DENIED;
+            }
+        }
+    }
 
     st = NPA_IO;
     for (struct addrinfo *ai = list; ai; ai = ai->ai_next) {

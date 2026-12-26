@@ -18,7 +18,8 @@ enum {
 typedef struct {
     char *pattern;
     size_t pattern_len;
-    bool wildcard; /* true when pattern starts with "*." */
+    bool wildcard;           /* true when pattern starts with "*." */
+    bool allow_private_ip;   /* true only for explicit IP literal or exact "localhost" rule */
     uint16_t port_min;
     uint16_t port_max;
     uint32_t protocols;
@@ -59,12 +60,18 @@ typedef struct {
     bool is_tls;
 } npa35_url;
 
+/* Secure memory wipe helper (F6) */
+void npa35_wipe(void *ptr, size_t len);
+void npa35_buf_wipe_free(npa_buf *buf);
+
 /* State & policy helpers */
 npa35_state *npa35_get_state(nopen_api_ctx_t *ctx);
 npa_status npa35_ensure_state(nopen_api_ctx_t *ctx, npa35_state **out);
 npa_status npa35_ensure_tls_ctx(npa35_state *st, npa_tls_ctx **out);
 npa_status npa35_verify_grant(nopen_api_ctx_t *ctx, npa_handle grant);
-bool npa35_host_allowed(const npa35_state *st, uint32_t proto_bit, npa_net_peer peer);
+bool npa35_normalize_host(npa_span raw, char out[256], size_t *out_len, bool *is_ip);
+bool npa35_host_allowed(const npa35_state *st, uint32_t proto_bit, npa_net_peer peer,
+                        bool *allow_private_out);
 
 /* Low-level transport helpers shared by TCP/HTTP/WebSocket */
 npa_status npa35_transport_open(nopen_api_ctx_t *ctx, npa_handle grant,

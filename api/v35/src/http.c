@@ -34,14 +34,14 @@ static void http_req_drop(nopen_api_ctx_t *ctx, void *data)
     http_req_obj *r = data;
     if (!r)
         return;
-    npa_buf_free(&r->method);
-    npa_buf_free(&r->url);
+    npa35_buf_wipe_free(&r->method);
+    npa35_buf_wipe_free(&r->url);
     for (size_t i = 0; i < r->header_count; ++i) {
-        npa_buf_free(&r->headers[i].name);
-        npa_buf_free(&r->headers[i].value);
+        npa35_buf_wipe_free(&r->headers[i].name);
+        npa35_buf_wipe_free(&r->headers[i].value);
     }
     free(r->headers);
-    npa_buf_free(&r->body);
+    npa35_buf_wipe_free(&r->body);
     free(r);
 }
 
@@ -67,6 +67,13 @@ static bool method_valid(npa_span m)
             return true;
     }
     return false;
+}
+
+static bool forbidden_request_header(npa_span name)
+{
+    return npa35_ascii_ieq(name, NPA_LITERAL("Content-Length")) ||
+           npa35_ascii_ieq(name, NPA_LITERAL("Transfer-Encoding")) ||
+           npa35_ascii_ieq(name, NPA_LITERAL("Host"));
 }
 
 static npa_status copy_span_buf(npa_span s, npa_buf *out)
@@ -135,10 +142,7 @@ npa_status npa_http_request_header(nopen_api_ctx_t *ctx, npa_handle h,
         return NPA_DENIED;
     if (req->header_count >= 128u)
         return NPA_LIMIT;
-    /* Disallow smuggling-sensitive framing headers controlled by the client. */
-    if (npa35_ascii_ieq(name, NPA_LITERAL("Content-Length")) ||
-        npa35_ascii_ieq(name, NPA_LITERAL("Transfer-Encoding")) ||
-        npa35_ascii_ieq(name, NPA_LITERAL("Host")))
+    if (forbidden_request_header(name))
         return NPA_INVALID;
 
     if (req->header_count == req->header_cap) {
@@ -154,8 +158,8 @@ npa_status npa_http_request_header(nopen_api_ctx_t *ctx, npa_handle h,
     if (rc == NPA_OK)
         rc = copy_span_buf(value, &hdr.value);
     if (rc != NPA_OK) {
-        npa_buf_free(&hdr.name);
-        npa_buf_free(&hdr.value);
+        npa35_buf_wipe_free(&hdr.name);
+        npa35_buf_wipe_free(&hdr.value);
         return rc;
     }
     req->headers[req->header_count++] = hdr;
@@ -175,7 +179,7 @@ npa_status npa_http_request_body(nopen_api_ctx_t *ctx, npa_handle h, npa_span bo
     npa_status rc = copy_span_buf(body, &copy);
     if (rc != NPA_OK)
         return rc;
-    npa_buf_free(&req->body);
+    npa35_buf_wipe_free(&req->body);
     req->body = copy;
     return NPA_OK;
 }
@@ -202,17 +206,6 @@ static bool has_header(const http_hdr *hdrs, size_t count, npa_span name)
     return false;
 }
 
-static bool contains_token_ci(npa_span hay, npa_span needle)
-{
-    if (needle.len == 0 || hay.len < needle.len)
-        return false;
-    for (size_t i = 0; i + needle.len <= hay.len; ++i) {
-        if (npa35_ascii_ieq((npa_span){hay.data + i, needle.len}, needle))
-            return true;
-    }
-    return false;
-}
-
 static npa_status parse_u64_decimal(npa_span s, uint64_t *out)
 {
     if (s.len == 0)
@@ -228,6 +221,96 @@ static npa_status parse_u64_decimal(npa_span s, uint64_t *out)
         val = val * 10u + d;
     }
     *out = val;
+    return NPA_OK;
+}
+
+/* F4: Strict RFC 9112 response framing parser across ALL header lines.
+ * Rejects duplicate/conflicting Content-Length, CL+TE coexistence, invalid TE tokens,
+ * non-final chunked encoding, and duplicate chunked encoding.
+ */
+static npa_status parse_response_framing(npa_span raw_headers,
+                                         bool *is_chunked_out,
+                                         bool *has_cl_out,
+                                         uint64_t *cl_val_out)
+{
+    *is_chunked_out = false;
+    *has_cl_out = false;
+    *cl_val_out = 0;
+
+    size_t cl_count = 0;
+    uint64_t cl_val = 0;
+    size_t te_token_count = 0;
+    size_t chunked_count = 0;
+    npa_span last_te = {0};
+
+    size_t pos = 0;
+    while (pos < raw_headers.len) {
+        size_t end = pos;
+        while (end < raw_headers.len && raw_headers.data[end] != '\n')
+            ++end;
+        size_t llen = end - pos;
+        if (llen > 0 && raw_headers.data[pos + llen - 1] == '\r')
+            --llen;
+        const char *line = raw_headers.data + pos;
+        const char *colon = memchr(line, ':', llen);
+        if (colon) {
+            npa_span key = {line, (size_t)(colon - line)};
+            size_t voff = (size_t)(colon - line) + 1u;
+            size_t vend = llen;
+            while (voff < vend && (line[voff] == ' ' || line[voff] == '\t'))
+                ++voff;
+            while (vend > voff && (line[vend - 1] == ' ' || line[vend - 1] == '\t'))
+                --vend;
+            npa_span val = {line + voff, vend - voff};
+
+            if (npa35_ascii_ieq(key, NPA_LITERAL("Content-Length"))) {
+                ++cl_count;
+                if (cl_count > 1u)
+                    return NPA_IO;
+                uint64_t parsed = 0;
+                npa_status prc = parse_u64_decimal(val, &parsed);
+                if (prc != NPA_OK)
+                    return prc == NPA_LIMIT ? NPA_LIMIT : NPA_IO;
+                cl_val = parsed;
+            } else if (npa35_ascii_ieq(key, NPA_LITERAL("Transfer-Encoding"))) {
+                if (val.len == 0)
+                    return NPA_IO;
+                size_t tp = 0;
+                while (tp < val.len) {
+                    size_t comma = tp;
+                    while (comma < val.len && val.data[comma] != ',')
+                        ++comma;
+                    size_t ts = tp, te = comma;
+                    while (ts < te && (val.data[ts] == ' ' || val.data[ts] == '\t'))
+                        ++ts;
+                    while (te > ts && (val.data[te - 1] == ' ' || val.data[te - 1] == '\t'))
+                        --te;
+                    if (ts == te)
+                        return NPA_IO;
+                    npa_span tok = {val.data + ts, te - ts};
+                    ++te_token_count;
+                    if (npa35_ascii_ieq(tok, NPA_LITERAL("chunked")))
+                        ++chunked_count;
+                    last_te = tok;
+                    tp = comma < val.len ? comma + 1u : val.len;
+                }
+            }
+        }
+        pos = end < raw_headers.len ? end + 1u : raw_headers.len;
+    }
+
+    if (te_token_count > 0 && cl_count > 0)
+        return NPA_IO;
+    if (te_token_count > 0) {
+        if (chunked_count != 1u || !npa35_ascii_ieq(last_te, NPA_LITERAL("chunked")))
+            return NPA_IO;
+        *is_chunked_out = true;
+        return NPA_OK;
+    }
+    if (cl_count == 1u) {
+        *has_cl_out = true;
+        *cl_val_out = cl_val;
+    }
     return NPA_OK;
 }
 
@@ -358,7 +441,6 @@ static npa_status decode_chunked(nopen_api_ctx_t *ctx, http_reader *rd,
         if (rc != NPA_OK)
             break;
         if (chunk_size == 0) {
-            /* Consume optional trailer headers until blank CRLF line. */
             size_t trailer_bytes = 0;
             for (;;) {
                 rc = reader_read_line(ctx, rd, &line, 4096u);
@@ -381,7 +463,6 @@ static npa_status decode_chunked(nopen_api_ctx_t *ctx, http_reader *rd,
         rc = reader_read_exact(ctx, rd, body, (size_t)chunk_size, max_body);
         if (rc != NPA_OK)
             break;
-        /* Consume trailing CRLF after chunk payload. */
         rc = reader_read_line(ctx, rd, &line, 16u);
         if (rc != NPA_OK)
             break;
@@ -398,12 +479,10 @@ static npa_status resolve_redirect_url(const npa35_url *base, npa_span loc, npa_
 {
     if (!npa_span_valid(loc) || loc.len == 0)
         return NPA_INVALID;
-    /* Absolute URL */
     if (loc.len > 7 && (npa35_ascii_ieq((npa_span){loc.data, 7}, NPA_LITERAL("http://")) ||
                         (loc.len > 8 && npa35_ascii_ieq((npa_span){loc.data, 8}, NPA_LITERAL("https://"))))) {
         return copy_span_buf(loc, out);
     }
-    /* Relative URL starting with '/' */
     if (loc.data[0] == '/') {
         npa_builder b = {0};
         char port_part[16] = {0};
@@ -431,15 +510,16 @@ static npa_status http_execute_once(nopen_api_ctx_t *ctx, npa_handle grant,
                                     const npa35_url *u,
                                     const http_hdr *hdrs, size_t hdr_count,
                                     bool strip_auth, npa_span body,
-                                    uint32_t timeout_ms, http_resp_obj *out)
+                                    uint64_t deadline, http_resp_obj *out)
 {
-    uint32_t proto = u->is_tls ? NPA_NET_PROTO_HTTPS : NPA_NET_PROTO_HTTP;
-    uint32_t eff_timeout = timeout_ms ? timeout_ms : st->default_timeout_ms;
-    uint64_t deadline = npa_plat_now_ms() + eff_timeout;
+    uint64_t now = npa_plat_now_ms();
+    if (now >= deadline)
+        return NPA_EMPTY;
 
+    uint32_t proto = u->is_tls ? NPA_NET_PROTO_HTTPS : NPA_NET_PROTO_HTTP;
     npa35_conn conn = {.sock = NPA_INVALID_SOCK};
     npa_status rc = npa35_transport_open(ctx, grant, proto, u->host, u->port,
-                                         u->is_tls, false, eff_timeout, &conn);
+                                         u->is_tls, false, (uint32_t)(deadline - now), &conn);
     if (rc != NPA_OK)
         return rc;
 
@@ -468,7 +548,9 @@ static npa_status http_execute_once(nopen_api_ctx_t *ctx, npa_handle grant,
 
     for (size_t i = 0; rc == NPA_OK && i < hdr_count; ++i) {
         npa_span hn = {hdrs[i].name.data, hdrs[i].name.len};
+        /* F2: Strip Authorization, Proxy-Authorization, and Cookie on cross-origin redirect. */
         if (strip_auth && (npa35_ascii_ieq(hn, NPA_LITERAL("Authorization")) ||
+                           npa35_ascii_ieq(hn, NPA_LITERAL("Proxy-Authorization")) ||
                            npa35_ascii_ieq(hn, NPA_LITERAL("Cookie"))))
             continue;
         rc = npa_add(&wire, hdrs[i].name.data, hdrs[i].name.len, max_req);
@@ -487,11 +569,13 @@ static npa_status http_execute_once(nopen_api_ctx_t *ctx, npa_handle grant,
     }
     if (rc == NPA_OK) rc = npa_add(&wire, "\r\n", 2, max_req);
 
-    uint64_t now = npa_plat_now_ms();
+    now = npa_plat_now_ms();
     if (rc == NPA_OK && now >= deadline)
         rc = NPA_EMPTY;
     if (rc == NPA_OK)
         rc = npa35_transport_write_all(ctx, &conn, wire.data, wire.len, (uint32_t)(deadline - now));
+    /* F6: Wipe serialized request headers containing credentials before freeing. */
+    npa35_wipe(wire.data, wire.cap);
     free(wire.data);
 
     if (rc == NPA_OK && body.len > 0) {
@@ -507,9 +591,9 @@ static npa_status http_execute_once(nopen_api_ctx_t *ctx, npa_handle grant,
     npa_builder raw_hdrs = {0};
     npa_builder resp_body = {0};
     unsigned status_code = 0;
+    unsigned interim_count = 0;
 
     while (rc == NPA_OK) {
-        /* Read status line */
         rc = reader_read_line(ctx, &rd, &line, 4096u);
         if (rc != NPA_OK)
             break;
@@ -540,9 +624,13 @@ static npa_status http_execute_once(nopen_api_ctx_t *ctx, npa_handle grant,
         }
         if (rc != NPA_OK)
             break;
-        /* Skip interim 100 Continue responses. */
-        if (status_code == 100)
+        if (status_code == 100) {
+            if (++interim_count > 8u) {
+                rc = NPA_LIMIT;
+                break;
+            }
             continue;
+        }
         break;
     }
 
@@ -552,19 +640,17 @@ static npa_status http_execute_once(nopen_api_ctx_t *ctx, npa_handle grant,
                        (status_code >= 100 && status_code < 200);
         if (!no_body) {
             npa_span hdr_span = {raw_hdrs.data ? raw_hdrs.data : "", raw_hdrs.len};
-            npa_span te = {0}, cl = {0};
-            bool has_te = npa35_header_find(hdr_span, NPA_LITERAL("Transfer-Encoding"), &te) == NPA_OK;
-            bool has_cl = npa35_header_find(hdr_span, NPA_LITERAL("Content-Length"), &cl) == NPA_OK;
-            if (has_te && contains_token_ci(te, NPA_LITERAL("chunked"))) {
+            bool is_chunked = false, has_cl = false;
+            uint64_t expected = 0;
+            rc = parse_response_framing(hdr_span, &is_chunked, &has_cl, &expected);
+            if (rc == NPA_OK && is_chunked) {
                 rc = decode_chunked(ctx, &rd, &resp_body, st->max_read_bytes, st->max_header_bytes);
-            } else if (has_cl) {
-                uint64_t expected = 0;
-                rc = parse_u64_decimal(cl, &expected);
-                if (rc == NPA_OK && expected > st->max_read_bytes)
+            } else if (rc == NPA_OK && has_cl) {
+                if (expected > st->max_read_bytes)
                     rc = NPA_LIMIT;
-                if (rc == NPA_OK && expected > 0)
+                else if (expected > 0)
                     rc = reader_read_exact(ctx, &rd, &resp_body, (size_t)expected, st->max_read_bytes);
-            } else {
+            } else if (rc == NPA_OK) {
                 for (;;) {
                     if (npa_cancelled(ctx)) {
                         rc = NPA_CANCELLED;
@@ -638,8 +724,16 @@ static npa_status http_execute_with_redirects(nopen_api_ctx_t *ctx, npa_handle g
         return NPA_NOMEM;
     }
 
+    /* F8: Single absolute deadline across all DNS/TCP/TLS/HTTP/redirect hops. */
+    uint32_t eff_timeout = timeout_ms ? timeout_ms : st->default_timeout_ms;
+    uint64_t total_deadline = npa_plat_now_ms() + eff_timeout;
+
     uint32_t hops = 0;
     for (;;) {
+        if (npa_plat_now_ms() >= total_deadline) {
+            rc = NPA_EMPTY;
+            break;
+        }
         npa35_url u = {0};
         rc = npa35_parse_url((npa_span){cur_url.data, cur_url.len}, false, &u);
         if (rc != NPA_OK)
@@ -650,7 +744,7 @@ static npa_status http_execute_with_redirects(nopen_api_ctx_t *ctx, npa_handle g
         resp->status_code = 0;
 
         rc = http_execute_once(ctx, grant, st, cur_method, &u, hdrs, hdr_count,
-                               strip_auth, cur_body, timeout_ms, resp);
+                               strip_auth, cur_body, total_deadline, resp);
         if (rc != NPA_OK) {
             npa35_url_free(&u);
             break;
@@ -678,6 +772,7 @@ static npa_status http_execute_with_redirects(nopen_api_ctx_t *ctx, npa_handle g
         }
         ++hops;
 
+        bool cur_was_tls = u.is_tls;
         npa_buf next_url = {0};
         rc = resolve_redirect_url(&u, loc, &next_url);
         npa35_url_free(&u);
@@ -690,7 +785,14 @@ static npa_status http_execute_with_redirects(nopen_api_ctx_t *ctx, npa_handle g
             npa_buf_free(&next_url);
             break;
         }
-        /* Strip Authorization/Cookie if scheme, host, or port changed. */
+        /* F2: Strictly forbid HTTPS -> HTTP downgrade redirects. */
+        if ((orig_u.is_tls || cur_was_tls) && !next_u.is_tls) {
+            npa35_url_free(&next_u);
+            npa_buf_free(&next_url);
+            rc = NPA_DENIED;
+            break;
+        }
+        /* F2: Strip credentials if scheme, host, or port changed from origin. */
         if (next_u.is_tls != orig_u.is_tls || next_u.port != orig_u.port ||
             !npa35_ascii_ieq((npa_span){next_u.host, strlen(next_u.host)},
                              (npa_span){orig_u.host, strlen(orig_u.host)})) {
@@ -828,14 +930,23 @@ npa_status npa35_api1_http_start(nopen_api_ctx_t *ctx, npa_handle grant,
     if (!ctx || !req || !out || !npa_span_valid(req->method) ||
         !npa_span_valid(req->target) || !npa_span_valid(req->headers) ||
         !npa_span_valid(req->body) || !npa_span_valid(req->peer.host) ||
-        !method_valid(req->method) || req->peer.host.len == 0 || req->peer.port == 0)
+        !method_valid(req->method) || req->peer.port == 0)
+        return NPA_INVALID;
+
+    char norm_host[256];
+    size_t norm_len = 0;
+    bool host_is_ip = false;
+    if (!npa35_normalize_host(req->peer.host, norm_host, &norm_len, &host_is_ip))
         return NPA_INVALID;
 
     npa_builder url = {0};
     char pb[16];
     int pn = snprintf(pb, sizeof(pb), ":%u", (unsigned)req->peer.port);
+    bool is_v6 = strchr(norm_host, ':') != NULL;
     npa_status rc = npa_add(&url, "http://", 7, 8192u);
-    if (rc == NPA_OK) rc = npa_add(&url, req->peer.host.data, req->peer.host.len, 8192u);
+    if (rc == NPA_OK && is_v6) rc = npa_add(&url, "[", 1, 8192u);
+    if (rc == NPA_OK) rc = npa_add(&url, norm_host, norm_len, 8192u);
+    if (rc == NPA_OK && is_v6) rc = npa_add(&url, "]", 1, 8192u);
     if (rc == NPA_OK) rc = npa_add(&url, pb, (size_t)pn, 8192u);
     if (rc == NPA_OK) {
         if (req->target.len == 0 || req->target.data[0] != '/')
@@ -870,8 +981,14 @@ npa_status npa35_api1_http_start(nopen_api_ctx_t *ctx, npa_handle grant,
             while (voff < llen && (line[voff] == ' ' || line[voff] == '\t'))
                 ++voff;
             npa_span v = {line + voff, llen - voff};
-            if (!npa35_header_safe(k, true) || !npa35_header_safe(v, false)) {
+            /* F4: Reject smuggling-sensitive Host/Content-Length/Transfer-Encoding in API 1 bridge too. */
+            if (!npa35_header_safe(k, true) || !npa35_header_safe(v, false) ||
+                forbidden_request_header(k)) {
                 rc = NPA_INVALID;
+                break;
+            }
+            if (hcount >= 128u) {
+                rc = NPA_LIMIT;
                 break;
             }
             if (hcount == hcap) {
@@ -888,8 +1005,8 @@ npa_status npa35_api1_http_start(nopen_api_ctx_t *ctx, npa_handle grant,
             rc = copy_span_buf(k, &item.name);
             if (rc == NPA_OK) rc = copy_span_buf(v, &item.value);
             if (rc != NPA_OK) {
-                npa_buf_free(&item.name);
-                npa_buf_free(&item.value);
+                npa35_buf_wipe_free(&item.name);
+                npa35_buf_wipe_free(&item.value);
                 break;
             }
             hdrs[hcount++] = item;
@@ -904,8 +1021,8 @@ npa_status npa35_api1_http_start(nopen_api_ctx_t *ctx, npa_handle grant,
                                          hdrs, hcount, req->body, 0, &resp);
     }
     for (size_t i = 0; i < hcount; ++i) {
-        npa_buf_free(&hdrs[i].name);
-        npa_buf_free(&hdrs[i].value);
+        npa35_buf_wipe_free(&hdrs[i].name);
+        npa35_buf_wipe_free(&hdrs[i].value);
     }
     free(hdrs);
     free(url.data);

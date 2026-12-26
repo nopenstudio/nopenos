@@ -1,3 +1,8 @@
+#ifndef _WIN32
+#define _POSIX_C_SOURCE 200809L
+#include <sys/stat.h>
+#endif
+
 #include "tls.h"
 
 #include <openssl/bio.h>
@@ -21,6 +26,10 @@ struct npa_tls_conn {
     BIO *wbio;
     npa_sock_t sock;
     bool peer_eof;
+    /* Persistent encrypted output staging buffer (F5): preserves unsent ciphertext across EAGAIN. */
+    unsigned char out_buf[16384];
+    size_t out_pos;
+    size_t out_len;
 };
 
 const char *npa_tls_backend_name(void)
@@ -59,6 +68,62 @@ static npa_status load_pem_certs(SSL_CTX *ctx, npa_span pem)
     return loaded > 0 ? NPA_OK : NPA_INVALID;
 }
 
+static npa_status load_system_cas(SSL_CTX *ctx)
+{
+#if defined(__ANDROID__)
+    static const char *const android_dirs[] = {
+        "/apex/com.android.conscrypt/cacerts",
+        "/system/etc/security/cacerts"
+    };
+    bool any = false;
+    for (size_t i = 0; i < sizeof(android_dirs) / sizeof(*android_dirs); ++i) {
+        struct stat st;
+        if (stat(android_dirs[i], &st) == 0 && S_ISDIR(st.st_mode)) {
+            if (SSL_CTX_load_verify_dir(ctx, android_dirs[i]) == 1)
+                any = true;
+            else
+                ERR_clear_error();
+        }
+    }
+    return any ? NPA_OK : NPA_IO;
+#elif defined(_WIN32)
+    if (SSL_CTX_set_default_verify_paths(ctx) != 1) {
+        ERR_clear_error();
+        return NPA_IO;
+    }
+    return NPA_OK;
+#else
+    /* F9: Load explicit absolute system CA stores rather than trusting SSL_CERT_FILE/SSL_CERT_DIR env vars. */
+    static const char *const ca_files[] = {
+        "/etc/ssl/certs/ca-certificates.crt",
+        "/etc/pki/tls/certs/ca-bundle.crt",
+        "/etc/ssl/ca-bundle.pem",
+        "/etc/ssl/cert.pem"
+    };
+    bool any = false;
+    for (size_t i = 0; i < sizeof(ca_files) / sizeof(*ca_files); ++i) {
+        struct stat st;
+        if (stat(ca_files[i], &st) == 0 && S_ISREG(st.st_mode)) {
+            if (SSL_CTX_load_verify_file(ctx, ca_files[i]) == 1) {
+                any = true;
+                break;
+            }
+            ERR_clear_error();
+        }
+    }
+    if (!any) {
+        struct stat st;
+        if (stat("/etc/ssl/certs", &st) == 0 && S_ISDIR(st.st_mode)) {
+            if (SSL_CTX_load_verify_dir(ctx, "/etc/ssl/certs") == 1)
+                any = true;
+            else
+                ERR_clear_error();
+        }
+    }
+    return any ? NPA_OK : NPA_IO;
+#endif
+}
+
 npa_status npa_tls_ctx_create(const char *ca_file, npa_span ca_pem, npa_tls_ctx **out)
 {
     if (!out)
@@ -81,11 +146,12 @@ npa_status npa_tls_ctx_create(const char *ca_file, npa_span ca_pem, npa_tls_ctx 
     if (ca_pem.len > 0) {
         rc = load_pem_certs(ctx, ca_pem);
     } else if (ca_file && *ca_file) {
-        if (SSL_CTX_load_verify_locations(ctx, ca_file, NULL) != 1)
+        if (SSL_CTX_load_verify_file(ctx, ca_file) != 1) {
+            ERR_clear_error();
             rc = NPA_IO;
+        }
     } else {
-        if (SSL_CTX_set_default_verify_paths(ctx) != 1)
-            rc = NPA_IO;
+        rc = load_system_cas(ctx);
     }
     if (rc != NPA_OK) {
         SSL_CTX_free(ctx);
@@ -114,23 +180,29 @@ void npa_tls_ctx_destroy(npa_tls_ctx *tls_ctx)
 static npa_status flush_wbio(nopen_api_ctx_t *ctx, npa_tls_conn *tls,
                              uint64_t deadline_ms, bool has_deadline)
 {
-    char buf[16384];
     for (;;) {
-        size_t pending = BIO_ctrl_pending(tls->wbio);
-        if (pending == 0)
-            return NPA_OK;
-        int take = pending > sizeof(buf) ? (int)sizeof(buf) : (int)pending;
-        int n = BIO_read(tls->wbio, buf, take);
-        if (n <= 0)
-            return NPA_OK;
-        size_t off = 0;
-        while (off < (size_t)n) {
+        if (tls->out_pos == tls->out_len) {
+            tls->out_pos = 0;
+            tls->out_len = 0;
+            size_t pending = BIO_ctrl_pending(tls->wbio);
+            if (pending == 0)
+                return NPA_OK;
+            int take = pending > sizeof(tls->out_buf) ? (int)sizeof(tls->out_buf) : (int)pending;
+            int n = BIO_read(tls->wbio, tls->out_buf, take);
+            if (n <= 0)
+                return NPA_OK;
+            tls->out_len = (size_t)n;
+        }
+        while (tls->out_pos < tls->out_len) {
             if (npa_cancelled(ctx))
                 return NPA_CANCELLED;
             size_t sent = 0;
-            npa_status rc = npa_plat_send_nb(tls->sock, buf + off, (size_t)n - off, &sent);
+            npa_status rc = npa_plat_send_nb(tls->sock,
+                                             tls->out_buf + tls->out_pos,
+                                             tls->out_len - tls->out_pos,
+                                             &sent);
             if (rc == NPA_OK) {
-                off += sent;
+                tls->out_pos += sent;
                 continue;
             }
             if (rc != NPA_EMPTY)
@@ -304,13 +376,18 @@ npa_status npa_tls_write(nopen_api_ctx_t *ctx, npa_tls_conn *tls,
     *done = 0;
     if (npa_cancelled(ctx))
         return NPA_CANCELLED;
-    if (len == 0)
-        return NPA_OK;
 
     bool has_deadline = timeout_ms > 0;
     uint64_t deadline = has_deadline ? npa_plat_now_ms() + timeout_ms : 0;
-    int chunk = len > 16384u ? 16384 : (int)len;
 
+    /* F5: Always flush any staged ciphertext before encrypting new plaintext. */
+    npa_status pre = flush_wbio(ctx, tls, deadline, has_deadline);
+    if (pre != NPA_OK)
+        return pre;
+    if (len == 0)
+        return NPA_OK;
+
+    int chunk = len > 16384u ? 16384 : (int)len;
     for (;;) {
         if (npa_cancelled(ctx))
             return NPA_CANCELLED;
@@ -318,6 +395,9 @@ npa_status npa_tls_write(nopen_api_ctx_t *ctx, npa_tls_conn *tls,
         npa_status frc = flush_wbio(ctx, tls, deadline, has_deadline);
         if (r > 0) {
             *done = (size_t)r;
+            /* If non-blocking flush hit EAGAIN, ciphertext remains safely staged in out_buf/wbio. */
+            if (frc == NPA_EMPTY && !has_deadline)
+                return NPA_OK;
             return frc;
         }
         if (frc != NPA_OK)
@@ -356,6 +436,7 @@ npa_status npa_tls_read(nopen_api_ctx_t *ctx, npa_tls_conn *tls,
     for (;;) {
         if (npa_cancelled(ctx))
             return NPA_CANCELLED;
+        (void)flush_wbio(ctx, tls, deadline, has_deadline);
         int r = SSL_read(tls->ssl, buf, want);
         (void)flush_wbio(ctx, tls, deadline, has_deadline);
         if (r > 0) {
@@ -364,22 +445,20 @@ npa_status npa_tls_read(nopen_api_ctx_t *ctx, npa_tls_conn *tls,
         }
         int err = SSL_get_error(tls->ssl, r);
         if (err == SSL_ERROR_ZERO_RETURN) {
+            /* Clean TLS close_notify received. */
             tls->peer_eof = true;
             *done = 0;
             return NPA_OK;
         }
         if (err == SSL_ERROR_WANT_READ) {
-            if (tls->peer_eof) {
-                *done = 0;
-                return NPA_OK;
-            }
+            /* F1: TCP EOF without TLS close_notify is an unclean truncation error (NPA_IO). */
+            if (tls->peer_eof && BIO_ctrl_pending(tls->rbio) == 0)
+                return NPA_IO;
             npa_status prc = pump_rbio(ctx, tls, deadline, has_deadline);
             if (prc != NPA_OK)
                 return prc;
-            if (tls->peer_eof && BIO_ctrl_pending(tls->rbio) == 0) {
-                *done = 0;
-                return NPA_OK;
-            }
+            if (tls->peer_eof && BIO_ctrl_pending(tls->rbio) == 0)
+                return NPA_IO;
             continue;
         }
         if (err == SSL_ERROR_WANT_WRITE) {
@@ -400,21 +479,38 @@ bool npa_tls_has_pending(const npa_tls_conn *tls)
     return SSL_pending(tls->ssl) > 0 || BIO_ctrl_pending(tls->rbio) > 0;
 }
 
+static void best_effort_flush_close(npa_tls_conn *tls)
+{
+    for (int iter = 0; iter < 8; ++iter) {
+        if (tls->out_pos == tls->out_len) {
+            tls->out_pos = 0;
+            tls->out_len = 0;
+            size_t pending = BIO_ctrl_pending(tls->wbio);
+            if (pending == 0)
+                break;
+            int take = pending > sizeof(tls->out_buf) ? (int)sizeof(tls->out_buf) : (int)pending;
+            int n = BIO_read(tls->wbio, tls->out_buf, take);
+            if (n <= 0)
+                break;
+            tls->out_len = (size_t)n;
+        }
+        size_t sent = 0;
+        npa_status rc = npa_plat_send_nb(tls->sock, tls->out_buf + tls->out_pos,
+                                         tls->out_len - tls->out_pos, &sent);
+        if (rc != NPA_OK || sent == 0)
+            break;
+        tls->out_pos += sent;
+    }
+}
+
 void npa_tls_close(npa_tls_conn *tls)
 {
     if (!tls)
         return;
     if (tls->ssl) {
+        best_effort_flush_close(tls);
         (void)SSL_shutdown(tls->ssl);
-        char buf[1024];
-        size_t pending = BIO_ctrl_pending(tls->wbio);
-        if (pending > 0) {
-            int n = BIO_read(tls->wbio, buf, pending > sizeof(buf) ? (int)sizeof(buf) : (int)pending);
-            if (n > 0) {
-                size_t dummy = 0;
-                (void)npa_plat_send_nb(tls->sock, buf, (size_t)n, &dummy);
-            }
-        }
+        best_effort_flush_close(tls);
         SSL_free(tls->ssl);
     }
     free(tls);

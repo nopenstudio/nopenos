@@ -6,6 +6,24 @@
 #include <stdlib.h>
 #include <string.h>
 
+void npa35_wipe(void *ptr, size_t len)
+{
+    if (!ptr || len == 0)
+        return;
+    volatile unsigned char *p = (volatile unsigned char *)ptr;
+    while (len--)
+        *p++ = 0;
+}
+
+void npa35_buf_wipe_free(npa_buf *buf)
+{
+    if (!buf)
+        return;
+    if (buf->data && buf->len)
+        npa35_wipe(buf->data, buf->len);
+    npa_buf_free(buf);
+}
+
 static unsigned char ascii_lower(unsigned char c)
 {
     return (c >= 'A' && c <= 'Z') ? (unsigned char)(c - 'A' + 'a') : c;
@@ -75,6 +93,68 @@ npa_status npa35_header_find(npa_span raw_headers, npa_span name, npa_span *valu
         pos = end < raw_headers.len ? end + 1u : raw_headers.len;
     }
     return NPA_NOT_FOUND;
+}
+
+/* F3: Strict RFC 3986 / RFC 1123 host normalization and validation.
+ * Rejects embedded NUL, backslash, control chars, empty/double labels (".."),
+ * leading dots, and normalizes at most one trailing DNS root dot.
+ */
+bool npa35_normalize_host(npa_span raw, char out[256], size_t *out_len, bool *is_ip)
+{
+    if (!npa_span_valid(raw) || raw.len == 0 || raw.len >= 256u || !out || !out_len || !is_ip)
+        return false;
+
+    char tmp[256];
+    for (size_t i = 0; i < raw.len; ++i) {
+        unsigned char c = (unsigned char)raw.data[i];
+        if (c <= 0x20 || c >= 0x7f || c == '\\' || c == '/' || c == '@' || c == '?' || c == '#' || c == '*')
+            return false;
+        tmp[i] = (char)ascii_lower(c);
+    }
+    tmp[raw.len] = '\0';
+
+    if (npa_plat_is_ip_literal(tmp)) {
+        memcpy(out, tmp, raw.len + 1u);
+        *out_len = raw.len;
+        *is_ip = true;
+        return true;
+    }
+
+    /* Non-IP hostnames must not contain ':' */
+    if (memchr(tmp, ':', raw.len) != NULL)
+        return false;
+
+    /* Normalize at most one trailing dot (FQDN form), rejecting empty or double trailing dots. */
+    size_t len = raw.len;
+    if (len > 0 && tmp[len - 1] == '.') {
+        --len;
+        tmp[len] = '\0';
+        if (len == 0 || tmp[len - 1] == '.')
+            return false;
+    }
+    if (len == 0 || len > 253u || tmp[0] == '.')
+        return false;
+
+    size_t label_len = 0;
+    for (size_t i = 0; i <= len; ++i) {
+        char c = (i < len) ? tmp[i] : '.';
+        if (c == '.') {
+            if (label_len == 0 || label_len > 63u)
+                return false;
+            if (tmp[i - label_len] == '-' || tmp[i - 1] == '-')
+                return false;
+            label_len = 0;
+        } else {
+            if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-'))
+                return false;
+            ++label_len;
+        }
+    }
+
+    memcpy(out, tmp, len + 1u);
+    *out_len = len;
+    *is_ip = false;
+    return true;
 }
 
 /* Pure C11 FIPS 180-4 SHA-1 used exclusively for RFC 6455 Sec-WebSocket-Accept. */
@@ -180,10 +260,10 @@ npa_status npa35_parse_url(npa_span raw, bool ws_mode, npa35_url *out)
         return NPA_INVALID;
     *out = (npa35_url){0};
 
-    /* Reject CR/LF/NUL/whitespace in URLs to prevent request smuggling. */
+    /* Reject CR/LF/NUL/whitespace/DEL in URLs to prevent request smuggling. */
     for (size_t i = 0; i < raw.len; ++i) {
         unsigned char c = (unsigned char)raw.data[i];
-        if (c <= 0x20 || c == 0x7f)
+        if (c <= 0x20 || c >= 0x7f)
             return NPA_INVALID;
     }
 
@@ -231,14 +311,16 @@ npa_status npa35_parse_url(npa_span raw, bool ws_mode, npa35_url *out)
     if (path_start == auth_start)
         return NPA_INVALID;
 
-    /* Reject userinfo (@) in authority to prevent SSRF/confusion. */
-    if (memchr(auth_start, '@', (size_t)(path_start - auth_start)) != NULL)
+    /* Reject userinfo (@) and backslash (\) in authority to prevent SSRF/confusion (F3). */
+    size_t auth_len = (size_t)(path_start - auth_start);
+    if (memchr(auth_start, '@', auth_len) != NULL ||
+        memchr(auth_start, '\\', auth_len) != NULL)
         return NPA_INVALID;
 
     npa_span host_span = {0};
     uint16_t port = default_port;
     if (*auth_start == '[') {
-        const char *close_b = memchr(auth_start + 1, ']', (size_t)(path_start - auth_start - 1));
+        const char *close_b = memchr(auth_start + 1, ']', auth_len - 1u);
         if (!close_b || close_b == auth_start + 1)
             return NPA_INVALID;
         host_span = (npa_span){auth_start + 1, (size_t)(close_b - (auth_start + 1))};
@@ -259,7 +341,7 @@ npa_status npa35_parse_url(npa_span raw, bool ws_mode, npa35_url *out)
             port = (uint16_t)p;
         }
     } else {
-        const char *colon = memchr(auth_start, ':', (size_t)(path_start - auth_start));
+        const char *colon = memchr(auth_start, ':', auth_len);
         if (colon) {
             host_span = (npa_span){auth_start, (size_t)(colon - auth_start)};
             if (colon + 1 >= path_start)
@@ -276,11 +358,17 @@ npa_status npa35_parse_url(npa_span raw, bool ws_mode, npa35_url *out)
                 return NPA_INVALID;
             port = (uint16_t)p;
         } else {
-            host_span = (npa_span){auth_start, (size_t)(path_start - auth_start)};
+            host_span = (npa_span){auth_start, auth_len};
         }
     }
 
-    if (host_span.len == 0 || host_span.len >= 256u)
+    char norm_host[256];
+    size_t norm_len = 0;
+    bool host_is_ip = false;
+    if (!npa35_normalize_host(host_span, norm_host, &norm_len, &host_is_ip))
+        return NPA_INVALID;
+    /* Bracketed host MUST be an IPv6 literal. */
+    if (*auth_start == '[' && (!host_is_ip || strchr(norm_host, ':') == NULL))
         return NPA_INVALID;
 
     /* Strip #fragment if present. */
@@ -289,7 +377,7 @@ npa_status npa35_parse_url(npa_span raw, bool ws_mode, npa35_url *out)
     size_t target_len = (size_t)(target_end - path_start);
 
     out->scheme = dup_span(scheme);
-    out->host = dup_span(host_span);
+    out->host = dup_span((npa_span){norm_host, norm_len});
     if (target_len == 0) {
         out->target = dup_span(NPA_LITERAL("/"));
     } else if (*path_start == '?') {
@@ -393,17 +481,31 @@ static npa_status add_rule_internal(npa35_state *st, npa_net_allow_rule rule)
         return NPA_INVALID;
 
     bool wildcard = false;
+    bool allow_private = false;
+    char norm[256];
+    size_t norm_len = 0;
+    bool is_ip = false;
     npa_span pat = rule.host_pattern;
+
     if (pat.len >= 2 && pat.data[0] == '*' && pat.data[1] == '.') {
         wildcard = true;
-        if (pat.len < 3)
+        npa_span suffix = {pat.data + 2, pat.len - 2u};
+        char norm_suf[256];
+        size_t suf_len = 0;
+        /* F3: Wildcard suffix must be a valid non-IP domain with at least two labels (e.g. *.example.com). */
+        if (!npa35_normalize_host(suffix, norm_suf, &suf_len, &is_ip) ||
+            is_ip || memchr(norm_suf, '.', suf_len) == NULL || suf_len + 2u >= sizeof(norm))
             return NPA_INVALID;
-        /* Reject additional wildcards in pattern. */
-        if (memchr(pat.data + 2, '*', pat.len - 2) != NULL)
+        norm[0] = '*';
+        norm[1] = '.';
+        memcpy(norm + 2, norm_suf, suf_len + 1u);
+        norm_len = suf_len + 2u;
+        allow_private = false;
+    } else {
+        if (!npa35_normalize_host(pat, norm, &norm_len, &is_ip))
             return NPA_INVALID;
-    } else if (memchr(pat.data, '*', pat.len) != NULL) {
-        /* Do not allow bare "*" wildcard allow-all host rule. */
-        return NPA_INVALID;
+        /* Explicit IP literals or exact "localhost" are allowed to connect to loopback/private IPs. */
+        allow_private = is_ip || (norm_len == 9u && memcmp(norm, "localhost", 9u) == 0);
     }
 
     if (st->rule_count == st->rule_cap) {
@@ -417,16 +519,15 @@ static npa_status add_rule_internal(npa35_state *st, npa_net_allow_rule rule)
         st->rule_cap = ncap;
     }
 
-    char *copy = dup_span(pat);
+    char *copy = dup_span((npa_span){norm, norm_len});
     if (!copy)
         return NPA_NOMEM;
-    for (size_t i = 0; i < pat.len; ++i)
-        copy[i] = (char)ascii_lower((unsigned char)copy[i]);
 
     st->rules[st->rule_count++] = (npa35_rule){
         .pattern = copy,
-        .pattern_len = pat.len,
+        .pattern_len = norm_len,
         .wildcard = wildcard,
+        .allow_private_ip = allow_private,
         .port_min = rule.port_min,
         .port_max = pmax,
         .protocols = rule.protocols ? rule.protocols : NPA_NET_PROTO_ALL,
@@ -547,38 +648,50 @@ npa_status npa35_verify_grant(nopen_api_ctx_t *ctx, npa_handle grant)
     return NPA_OK;
 }
 
-bool npa35_host_allowed(const npa35_state *st, uint32_t proto_bit, npa_net_peer peer)
+bool npa35_host_allowed(const npa35_state *st, uint32_t proto_bit, npa_net_peer peer,
+                        bool *allow_private_out)
 {
-    if (!st || !npa_span_valid(peer.host) || peer.host.len == 0 ||
-        peer.host.len >= 256u || peer.port == 0)
-        return false;
-    if (st->rule_count == 0)
+    if (allow_private_out)
+        *allow_private_out = false;
+    if (!st || peer.port == 0 || st->rule_count == 0)
         return false;
 
     char host[256];
-    for (size_t i = 0; i < peer.host.len; ++i)
-        host[i] = (char)ascii_lower((unsigned char)peer.host.data[i]);
-    host[peer.host.len] = '\0';
+    size_t hlen = 0;
+    bool host_is_ip = false;
+    if (!npa35_normalize_host(peer.host, host, &hlen, &host_is_ip))
+        return false;
 
+    bool matched = false;
+    bool allow_priv = false;
     for (size_t i = 0; i < st->rule_count; ++i) {
         const npa35_rule *r = &st->rules[i];
         if ((r->protocols & proto_bit) == 0)
             continue;
         if (peer.port < r->port_min || peer.port > r->port_max)
             continue;
+        bool hit = false;
         if (!r->wildcard) {
-            if (peer.host.len == r->pattern_len && memcmp(host, r->pattern, r->pattern_len) == 0)
-                return true;
-        } else {
-            /* "*.example.com" matches "a.example.com", "a.b.example.com", NOT "example.com" or "badexample.com". */
+            if (hlen == r->pattern_len && memcmp(host, r->pattern, r->pattern_len) == 0)
+                hit = true;
+        } else if (!host_is_ip) {
+            /* "*.example.com" matches valid subdomains "a.example.com" / "a.b.example.com",
+             * never "example.com", "..example.com", or IP literals.
+             */
             const char *suffix = r->pattern + 1; /* ".example.com" */
             size_t slen = r->pattern_len - 1u;
-            if (peer.host.len > slen &&
-                memcmp(host + (peer.host.len - slen), suffix, slen) == 0)
-                return true;
+            if (hlen > slen && memcmp(host + (hlen - slen), suffix, slen) == 0)
+                hit = true;
+        }
+        if (hit) {
+            matched = true;
+            if (r->allow_private_ip)
+                allow_priv = true;
         }
     }
-    return false;
+    if (matched && allow_private_out)
+        *allow_private_out = allow_priv;
+    return matched;
 }
 
 npa_status npa_net_check_access(nopen_api_ctx_t *ctx, npa_handle grant,
@@ -588,7 +701,7 @@ npa_status npa_net_check_access(nopen_api_ctx_t *ctx, npa_handle grant,
     if (rc != NPA_OK)
         return rc;
     npa35_state *st = npa35_get_state(ctx);
-    if (!npa35_host_allowed(st, protocol_bit, peer))
+    if (!npa35_host_allowed(st, protocol_bit, peer, NULL))
         return NPA_DENIED;
     return NPA_OK;
 }
@@ -609,23 +722,38 @@ npa_status npa35_transport_open(nopen_api_ctx_t *ctx, npa_handle grant,
         return rc;
 
     npa35_state *st = npa35_get_state(ctx);
-    if (!st || !npa35_host_allowed(st, proto_bit, (npa_net_peer){{host, strlen(host)}, port}))
+    bool allow_private = false;
+    char norm_host[256];
+    size_t norm_len = 0;
+    bool host_is_ip = false;
+    if (!npa35_normalize_host((npa_span){host, strlen(host)}, norm_host, &norm_len, &host_is_ip))
+        return NPA_INVALID;
+    if (!st || !npa35_host_allowed(st, proto_bit, (npa_net_peer){{norm_host, norm_len}, port}, &allow_private))
         return NPA_DENIED;
     if (st->active_connections >= st->max_connections)
         return NPA_LIMIT;
 
+    /* F8: Single deadline shared across DNS + TCP connect + TLS handshake. */
     uint32_t eff_timeout = timeout_ms ? timeout_ms : st->default_timeout_ms;
+    uint64_t deadline = npa_plat_now_ms() + eff_timeout;
+
     npa_sock_t sock = NPA_INVALID_SOCK;
-    rc = npa_plat_connect(ctx, host, port, is_udp, eff_timeout, &sock);
+    rc = npa_plat_connect(ctx, st->platform_data, norm_host, port, is_udp,
+                          !allow_private, eff_timeout, &sock);
     if (rc != NPA_OK)
         return rc;
 
     npa_tls_conn *tls = NULL;
     if (use_tls) {
+        uint64_t now = npa_plat_now_ms();
+        if (now >= deadline) {
+            npa_plat_close(sock);
+            return NPA_EMPTY;
+        }
         npa_tls_ctx *tls_ctx = NULL;
         rc = npa35_ensure_tls_ctx(st, &tls_ctx);
         if (rc == NPA_OK)
-            rc = npa_tls_connect(ctx, tls_ctx, sock, host, eff_timeout, &tls);
+            rc = npa_tls_connect(ctx, tls_ctx, sock, norm_host, (uint32_t)(deadline - now), &tls);
         if (rc != NPA_OK) {
             npa_plat_close(sock);
             return rc;
@@ -815,7 +943,6 @@ npa_status npa35_transport_poll(nopen_api_ctx_t *ctx, npa35_conn *conn,
     return NPA_OK;
 }
 
-/* Slot destructor for TCP/TLS/UDP connection handles. */
 static void conn_slot_drop(nopen_api_ctx_t *ctx, void *data)
 {
     npa35_conn *c = data;
@@ -830,18 +957,19 @@ static npa_status open_conn_handle(nopen_api_ctx_t *ctx, npa_handle grant,
                                    bool use_tls, bool is_udp,
                                    uint32_t timeout_ms, npa_handle *out)
 {
-    if (!ctx || !out || !npa_span_valid(peer.host) || peer.host.len == 0 ||
-        peer.host.len >= 256u || peer.port == 0)
+    if (!ctx || !out || peer.port == 0)
         return NPA_INVALID;
-    char host[256];
-    memcpy(host, peer.host.data, peer.host.len);
-    host[peer.host.len] = '\0';
+    char norm_host[256];
+    size_t norm_len = 0;
+    bool host_is_ip = false;
+    if (!npa35_normalize_host(peer.host, norm_host, &norm_len, &host_is_ip))
+        return NPA_INVALID;
 
     npa35_conn *c = calloc(1, sizeof(*c));
     if (!c)
         return NPA_NOMEM;
     c->sock = NPA_INVALID_SOCK;
-    npa_status rc = npa35_transport_open(ctx, grant, proto_bit, host, peer.port,
+    npa_status rc = npa35_transport_open(ctx, grant, proto_bit, norm_host, peer.port,
                                          use_tls, is_udp, timeout_ms, c);
     if (rc != NPA_OK) {
         free(c);
@@ -901,12 +1029,10 @@ npa_status npa_net_send(nopen_api_ctx_t *ctx, npa_handle h,
     npa35_conn *c = conn_for(ctx, h);
     if (!c)
         return NPA_DENIED;
+    if (c->tls)
+        return npa_tls_write(ctx, c->tls, data.data, data.len, timeout_ms, sent);
     if (data.len == 0)
         return NPA_OK;
-
-    if (c->tls) {
-        return npa_tls_write(ctx, c->tls, data.data, data.len, timeout_ms, sent);
-    }
 
     uint64_t deadline = timeout_ms ? npa_plat_now_ms() + timeout_ms : 0;
     for (;;) {

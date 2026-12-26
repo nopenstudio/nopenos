@@ -131,7 +131,7 @@ def verify(qmp, guest, out):
     qmp.move(84, 24)
     qmp.click()
     log("app surface=2 closed")
-    pixels(984, 384, "101826", "released window")
+    pixels(970, 380, "101826", "released window")
     qmp.screenshot(out / "closed.png")
 
     qmp.move(-804, -229)

@@ -304,5 +304,44 @@ with tempfile.TemporaryDirectory(dir=build) as tmp:
             assert expected in stdout, (expected, stdout)
         assert tls_gw.events == ["login", "ws_open", "ws_ping", "ws_identify", "ws_close_1000"], tls_gw.events
         print("PASS bot-gateway.app TLS (HTTPS POST + WSS TLS 1.2/1.3 + Ping/Pong + Close 1000)")
+
+        # 7. Verify NopenScript v1.1.0 `Temel Al` operator with NopenOS API 3.5 HTTP/JSON SDK
+        temel_ns = work / "temel_al_http.ns"
+        temel_ns.write_text("""
+HTTP'yi Temel Al.
+JSON'u Temel Al.
+GirişAdresi: 0 >> Sistem'deki Argüman.
+BotAnahtarı: 1 >> Sistem'deki Argüman.
+AğOturumu: Ağ Yetkisi >> Ağ'daki Aç.
+İstek: AğOturumu, "POST", GirişAdresi >> İstekOluştur.
+İstek, "Authorization", BotAnahtarı >> BaşlıkEkle.
+İstek, "Content-Type", "application/json" >> BaşlıkEkle.
+İstek, "{\\"bot\\":\\"nopen-bot\\"}" >> GövdeAyarla.
+Yanıt: İstek >> Gönder.
+Kod: Yanıt >> DurumKodu.
+Kod tut.
+GövdeMetni: Yanıt >> Gövde.
+Veri: GövdeMetni >> Ayrıştır.
+Kimlik: Veri, "session_id" >> Alan.
+Kimlik tut.
+Veri >> JSON'daki Kapat.
+Yanıt >> HTTP'deki Kapat.
+İstek >> HTTP'deki Kapat.
+AğOturumu >> Ağ'daki Kapat.
+""", encoding="utf-8")
+        temel_app = work / "temel_al_http.app"
+        run([
+            dotnet, str(compiler), "compile", str(temel_ns), "-o", str(temel_app),
+            *compile_options(bot_verbs, [("Ağ Yetkisi", "ag", "os:ag")]),
+        ])
+        tls_gw.events.clear()
+        stdout, _ = run([
+            str(runtime), "run",
+            "--net-allow", f"127.0.0.1:{tls_gw.port}",
+            "--net-ca", str(ca_crt),
+            str(temel_app), f"https://127.0.0.1:{tls_gw.port}/api/login", "Bot gizli-35",
+        ])
+        assert "= 200\n" in stdout and "= oturum-99\n" in stdout, stdout
+        print("PASS API 3.5 SDK with `Temel Al` operator (HTTP'yi Temel Al. / JSON'u Temel Al.)")
     finally:
         tls_gw.stop()

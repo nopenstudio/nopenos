@@ -238,7 +238,8 @@ int main(int argc, char **argv)
         return EXIT_FAILURE;
     }
     const char *libraries[64];
-    nopenos_app_options options = {.libraries = libraries};
+    const char *net_allow[64];
+    nopenos_app_options options = {.libraries = libraries, .net_allow = net_allow};
     int index = 2;
     while (index < argc && strncmp(argv[index], "--", 2) == 0) {
         const char *flag = argv[index++];
@@ -252,6 +253,11 @@ int main(int argc, char **argv)
             options.assets = argv[index++];
         } else if (index < argc && strcmp(flag, "--save") == 0) {
             options.save = argv[index++];
+        } else if (index < argc && strcmp(flag, "--net-ca") == 0) {
+            options.net_ca = argv[index++];
+        } else if (index < argc && strcmp(flag, "--net-allow") == 0 &&
+                   options.net_allow_count < sizeof(net_allow) / sizeof(*net_allow)) {
+            net_allow[options.net_allow_count++] = argv[index++];
         } else if (index < argc && strcmp(flag, "--lib") == 0 &&
                    options.library_count < sizeof(libraries) / sizeof(*libraries)) {
             libraries[options.library_count++] = argv[index++];
@@ -266,7 +272,7 @@ int main(int argc, char **argv)
     return nopenos_run_app(argv[index], &options);
 
 usage:
-    fputs("usage: nopenruntime run [--console] [--random] [--assets DIR] [--save DIR] [--lib FILE] package.app [ARG ...]\n",
+    fputs("usage: nopenruntime run [--console] [--random] [--assets DIR] [--save DIR] [--net-allow HOST:PORT] [--net-ca FILE] [--lib FILE] package.app [ARG ...]\n",
           stderr);
     return 2;
 }

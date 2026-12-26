@@ -38,6 +38,8 @@ struct nopen_api_ctx {
         bool configured;
     } extension;
     size_t extension_bytes;
+    void *net_state;
+    void (*net_destroy)(nopen_api_ctx_t *, void *);
 };
 
 bool npa_span_valid(npa_span s);

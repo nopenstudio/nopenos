@@ -256,6 +256,13 @@ void npa_destroy(nopen_api_ctx_t *ctx)
         if (slot->kind)
             npa_close(ctx, ((uint64_t)slot->generation << 32) | (i + 1u));
     }
+    if (ctx->net_destroy) {
+        void (*destroy)(nopen_api_ctx_t *, void *) = ctx->net_destroy;
+        void *state = ctx->net_state;
+        ctx->net_destroy = NULL;
+        ctx->net_state = NULL;
+        destroy(ctx, state);
+    }
     free(ctx->slots);
     free(ctx->output.data);
     free(ctx);

@@ -1,0 +1,35 @@
+# provider|Nesne.Fiil|callback group|ABI arguments|return
+os.ag|Ağ.Aç|net_open|P|Handle
+os.ag|Ağ.Bağlan|tcp_connect|ITII|Handle
+os.ag|Ağ.TLSBağlan|tls_connect|ITII|Handle
+os.ag|Ağ.Gönder|net_send_text|IT|Tam Sayı
+os.ag|Ağ.BaytGönder|net_send_bytes|II|Tam Sayı
+os.ag|Ağ.Al|net_recv_text|III|Yazı
+os.ag|Ağ.BaytAl|net_recv_bytes|III|Handle
+os.ag|Ağ.Durum|net_poll|II|Tam Sayı
+os.ag|Ağ.UDPAç|udp_open|ITI|Handle
+os.ag|Ağ.UDPGönder|net_send_text|IT|Tam Sayı
+os.ag|Ağ.UDPAl|net_recv_text|III|Yazı
+os.ag|Ağ.Kapat|close|I|-
+os.ag|HTTP.İstekOluştur|http_new|ITT|Handle
+os.ag|HTTP.BaşlıkEkle|http_header|ITT|-
+os.ag|HTTP.GövdeAyarla|http_body_text|IT|-
+os.ag|HTTP.BaytGövdeAyarla|http_body_bytes|II|-
+os.ag|HTTP.ZamanAşımıAyarla|http_timeout|II|-
+os.ag|HTTP.Gönder|http_send|I|Handle
+os.ag|HTTP.DurumKodu|http_status|I|Tam Sayı
+os.ag|HTTP.BaşlıkAl|http_resp_header|IT|Yazı
+os.ag|HTTP.Başlıklar|http_resp_headers|I|Yazı
+os.ag|HTTP.Gövde|http_resp_body_text|I|Yazı
+os.ag|HTTP.BaytGövde|http_resp_body_bytes|I|Handle
+os.ag|HTTP.SorguKodla|http_url_encode|T|Yazı
+os.ag|HTTP.Kapat|close|I|-
+os.ag|WebSocket.Bağlan|ws_connect|ITTI|Handle
+os.ag|WebSocket.MetinGönder|ws_send_text|IT|-
+os.ag|WebSocket.BaytGönder|ws_send_bytes|II|-
+os.ag|WebSocket.PingGönder|ws_ping|IT|-
+os.ag|WebSocket.Bekle|ws_poll|II|Tam Sayı
+os.ag|WebSocket.Al|ws_recv_text|II|Yazı
+os.ag|WebSocket.BaytAl|ws_recv_bytes|II|Handle
+os.ag|WebSocket.KapatKodu|ws_close_code|I|Tam Sayı
+os.ag|WebSocket.Kapat|ws_close|IIT|-

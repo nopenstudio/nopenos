@@ -14,6 +14,7 @@
 #include <sys/reboot.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
+#include <time.h>
 #include <unistd.h>
 
 #define BOOT_APP "/etc/nopenos/boot.app"
@@ -158,7 +159,47 @@ static pid_t start_boot_app(const sigset_t *previous)
     return child;
 }
 
-static void reap_children(pid_t *boot_app)
+/* The optional graphical image is enabled by an exact boot argument. PID 1
+ * keeps the original console/reboot path independent of this service. */
+static pid_t start_nopenium(const sigset_t *previous)
+{
+    char command[4096];
+    FILE *file = fopen("/proc/cmdline", "r");
+    if (!file)
+        return 0;
+    bool read = fgets(command, sizeof(command), file) != NULL;
+    fclose(file);
+    if (!read)
+        return 0;
+    const char *layout = NULL;
+    char *save = NULL;
+    for (char *word = strtok_r(command, " \t\r\n", &save); word;
+         word = strtok_r(NULL, " \t\r\n", &save)) {
+        if (strcmp(word, "nopenium=1") == 0)
+            layout = "us";
+        if (strcmp(word, "nopenium=tr") == 0)
+            layout = "tr";
+        if (strcmp(word, "nopenium=off") == 0)
+            return 0;
+    }
+    if (!layout)
+        return 0;
+    pid_t child = fork();
+    if (child == 0) {
+        if (sigprocmask(SIG_SETMASK, previous, NULL) == -1)
+            _exit(125);
+        execl("/sbin/nopenium-start", "nopenium-start", layout, (char *)NULL);
+        perror("nopenruntime: nopenium start");
+        _exit(126);
+    }
+    if (child < 0) {
+        perror("nopenruntime: fork nopenium");
+        return 0;
+    }
+    return child;
+}
+
+static void reap_children(pid_t *boot_app, pid_t *nopenium)
 {
     int status;
     pid_t child;
@@ -168,6 +209,13 @@ static void reap_children(pid_t *boot_app)
             continue;
         if (child <= 0)
             break;
+        if (child == *nopenium) {
+            *nopenium = 0;
+            if (WIFEXITED(status))
+                fprintf(stderr, "nopenruntime: nopenium exited status=%d, console remains available\n", WEXITSTATUS(status));
+            else if (WIFSIGNALED(status))
+                fprintf(stderr, "nopenruntime: nopenium signal=%d, console remains available\n", WTERMSIG(status));
+        }
         if (child != *boot_app)
             continue;
         *boot_app = 0;
@@ -178,7 +226,23 @@ static void reap_children(pid_t *boot_app)
     }
 }
 
-static void shut_down(pid_t *boot_app, int signal)
+static void stop_nopenium(pid_t child)
+{
+    if (child <= 0)
+        return;
+    if (kill(child, SIGTERM) < 0 && errno != ESRCH)
+        perror("nopenruntime: stop nopenium");
+    for (unsigned attempt = 0; attempt < 20; ++attempt) {
+        pid_t result = waitpid(child, NULL, WNOHANG);
+        if (result == child || (result < 0 && errno == ECHILD))
+            return;
+        nanosleep(&(const struct timespec){.tv_nsec = 50000000L}, NULL);
+    }
+    if (kill(child, SIGKILL) < 0 && errno != ESRCH)
+        perror("nopenruntime: force stop nopenium");
+}
+
+static void shut_down(pid_t *boot_app, pid_t nopenium, int signal)
 {
     if (*boot_app > 0) {
         if (kill(*boot_app, SIGKILL) == -1 && errno != ESRCH)
@@ -187,6 +251,7 @@ static void shut_down(pid_t *boot_app, int signal)
             continue;
         *boot_app = 0;
     }
+    stop_nopenium(nopenium);
     sync();
     if (reboot(signal == SIGTERM ? RB_POWER_OFF : RB_AUTOBOOT) == -1)
         perror("nopenruntime: reboot");
@@ -204,11 +269,12 @@ static void init_system(void)
     }
 
     bool ready = mount_filesystems();
-    pid_t boot_app = 0;
+    pid_t boot_app = 0, nopenium = 0;
     if (ready) {
         report_hardware();
         fputs("nopenruntime: ready\n", stderr);
         boot_app = start_boot_app(&previous);
+        nopenium = start_nopenium(&previous);
     } else {
         fputs("nopenruntime: early boot failed\n", stderr);
     }
@@ -216,9 +282,9 @@ static void init_system(void)
     for (;;) {
         int signal = sigwaitinfo(&signals, NULL);
         if (signal == SIGCHLD)
-            reap_children(&boot_app);
+            reap_children(&boot_app, &nopenium);
         else if (signal == SIGTERM || signal == SIGUSR1)
-            shut_down(&boot_app, signal);
+            shut_down(&boot_app, nopenium, signal);
         else if (signal == -1 && errno != EINTR) {
             perror("nopenruntime: wait for init signal");
             sleep(1);

@@ -71,3 +71,9 @@ Editor kataloğu için `make api2-sdk`, doğrulama için `make api2-sanitize api
 
 - [Nopen Android · NA-004-R2 R3–R5-A güncel checkpoint](docs/android/NA-004-R2/R3-R5A-CHECKPOINT.md) — SM-T507, Android 10; R4-B minimal ARM64 PID 1 fiziksel deney PASS, R5-A imajı statik PASS, fiziksel sonucu bekleniyor. **DIAGNOSTIC / NOT RELEASE-READY**. NopenOS masaüstü üretiminden ayrı deney.
 - [NA-004-R2 tarihsel checkpoint](docs/android/NA-004-R2/CHECKPOINT.md) — R2.3 statik üretim ve önceki durdurma kaydı (7 Aralık 2026).
+
+## Nopenium Desktop Preview
+
+Linux DRM/KMS, yerel NPI protokolü ve NopenUI Vulkan istemcisiyle çalışan ilk
+grafik oturumu ayrı bir initramfs hedefi olarak derlenebilir.
+[NE-UI-002 derleme, açılış ve doğrulama](docs/nopenium/preview.md).

@@ -22,7 +22,7 @@ def write_archive(output, entries):
         output.write(b"\0" * (-len(data) % 4))
 
 
-def build_image(destination, runtime, ctl, boot_app=None):
+def build_image(destination, runtime, ctl, boot_app=None, overlay=None):
     directories = ("dev", "proc", "sys", "run", "etc", "etc/nopenos", "sbin", "bin")
     entries = [(name, stat.S_IFDIR | 0o755, b"", 0, 0) for name in directories]
     entries.extend([
@@ -33,6 +33,25 @@ def build_image(destination, runtime, ctl, boot_app=None):
     ])
     if boot_app is not None:
         entries.append(("etc/nopenos/boot.app", stat.S_IFREG | 0o644, boot_app.read_bytes(), 0, 0))
+    if overlay is not None:
+        if not overlay.is_dir():
+            raise ValueError("Nopenium overlay must be a directory")
+        base = {entry[0]: entry[1] for entry in entries}
+        for source in sorted(overlay.rglob("*")):
+            name = source.relative_to(overlay).as_posix()
+            mode = source.lstat().st_mode
+            if name in base:
+                if stat.S_ISDIR(mode) and stat.S_ISDIR(base[name]):
+                    continue
+                raise ValueError(f"overlay would replace a boot entry: {name}")
+            if name == "TRAILER!!!" or name.split("/", 1)[0] in {"dev", "proc", "sys", "run"}:
+                raise ValueError(f"reserved overlay path: {name}")
+            if stat.S_ISDIR(mode):
+                entries.append((name, stat.S_IFDIR | 0o755, b"", 0, 0))
+            elif stat.S_ISREG(mode):
+                entries.append((name, stat.S_IFREG | (0o755 if mode & 0o111 else 0o644), source.read_bytes(), 0, 0))
+            else:
+                raise ValueError(f"overlay accepts only directories and regular files: {name}")
     entries.append(("TRAILER!!!", 0, b"", 0, 0))
 
     with tempfile.TemporaryDirectory(dir=destination.parent) as folder:
@@ -48,6 +67,7 @@ if __name__ == "__main__":
     parser.add_argument("--runtime", type=Path, required=True)
     parser.add_argument("--ctl", type=Path, required=True)
     parser.add_argument("--boot-app")
+    parser.add_argument("--overlay", type=Path)
     parser.add_argument("output", type=Path)
     args = parser.parse_args()
-    build_image(args.output, args.runtime, args.ctl, Path(args.boot_app) if args.boot_app else None)
+    build_image(args.output, args.runtime, args.ctl, Path(args.boot_app) if args.boot_app else None, args.overlay)

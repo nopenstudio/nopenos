@@ -1,0 +1,36 @@
+#ifndef NOPENOS_NOPENIUM_H
+#define NOPENOS_NOPENIUM_H
+
+#include <stdint.h>
+
+#define NPI_VERSION 1u
+#define NPI_WIRE_BYTES 64u
+#define NPI_MAX_W 1920u
+#define NPI_MAX_H 1200u
+
+enum npi_opcode {
+    NPI_CREATE = 1, NPI_FRAME, NPI_CLOSE, NPI_LAUNCH,
+    NPI_CONFIGURE = 16, NPI_FRAME_DONE, NPI_CLOSED, NPI_ACTIVATE,
+    NPI_FOCUS, NPI_POINTER, NPI_KEY, NPI_TEXT
+};
+enum npi_pointer { NPI_MOVE = 1, NPI_DOWN, NPI_UP };
+enum npi_key {
+    NPI_TAB = 1, NPI_ENTER, NPI_SPACE, NPI_BACKSPACE, NPI_DELETE,
+    NPI_LEFT, NPI_RIGHT, NPI_HOME, NPI_END, NPI_SELECT_ALL
+};
+enum npi_mod { NPI_SHIFT = 1, NPI_REPEAT = 2 };
+
+/* v1 packets have eight little-endian words followed by 32 zero-padded bytes.
+ * The kernel grants the fd through the launch supervisor, one connection per client.
+ * A successful receive transfers ownership of any received descriptor. */
+struct npi_message {
+    uint32_t op, id, serial, a, b, c;
+    char text[32];
+};
+
+int npi_send(int socket, const struct npi_message *, int fd);
+int npi_receive(int socket, struct npi_message *, int *fd);
+/* Sealed, read-only XRGB8888 frame. The native host owns the returned fd. */
+int npi_frame_file(const void *pixels, uint32_t width, uint32_t height);
+
+#endif

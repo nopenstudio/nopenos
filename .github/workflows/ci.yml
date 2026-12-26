@@ -1,0 +1,19 @@
+name: NopenOS API CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  api-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install OpenSSL development headers
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq libssl-dev
+      - name: Run API 1, API 2A, and API 3.5 C11 test suites
+        run: make api1-test api2-test api35-test api35-sanitize

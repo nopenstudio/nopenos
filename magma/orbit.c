@@ -1,0 +1,178 @@
+#include "nopenos/orbit.h"
+
+#include <dirent.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <inttypes.h>
+#include <sched.h>
+#include <signal.h>
+#include <stdio.h>
+#include <string.h>
+#include <unistd.h>
+
+static int number(const char *path)
+{
+    FILE *f=fopen(path,"r");
+    if (!f)
+        return MAGMA_ORBIT_UNKNOWN;
+    int value=MAGMA_ORBIT_UNKNOWN;
+    if (fscanf(f,"%d",&value)!=1)
+        value=MAGMA_ORBIT_UNKNOWN;
+    fclose(f);
+    return value;
+}
+
+static int devices(const char *directory,const char *prefix,const char *attribute)
+{
+    DIR *dir=opendir(directory);
+    if (!dir)
+        return MAGMA_ORBIT_UNKNOWN;
+    int value=MAGMA_ORBIT_UNKNOWN;
+    struct dirent *entry;
+    while ((entry=readdir(dir))) {
+        if (strncmp(entry->d_name,prefix,strlen(prefix)))
+            continue;
+        char path[512];
+        int size=snprintf(path,sizeof(path),"%s/%s/%s",directory,entry->d_name,attribute);
+        if (size>0 && (size_t)size<sizeof(path) && (value=number(path))>=0)
+            break;
+    }
+    closedir(dir);
+    return value;
+}
+
+static int connected(void)
+{
+    DIR *dir=opendir("/sys/class/net");
+    if (!dir)
+        return MAGMA_ORBIT_UNKNOWN;
+    int state=0;
+    struct dirent *entry;
+    while ((entry=readdir(dir))) {
+        if (entry->d_name[0]=='.' || !strcmp(entry->d_name,"lo"))
+            continue;
+        char path[512];
+        int size=snprintf(path,sizeof(path),"/sys/class/net/%s/operstate",entry->d_name);
+        if (size<1 || (size_t)size>=sizeof(path))
+            continue;
+        FILE *file=fopen(path,"r");
+        if (file) {
+            char line[24];
+            state=fgets(line,sizeof(line),file) && !strcmp(line,"up\n");
+            fclose(file);
+        }
+        if (state)
+            break;
+    }
+    closedir(dir);
+    return state;
+}
+
+void magma_orbit_sample(magma_orbit_sampler *state,magma_orbit_telemetry *out)
+{
+    *out=(magma_orbit_telemetry){.cpu=-1,.gpu=-1,.temperature=-1,.network=-1};
+    for (unsigned i=0;i<MAGMA_ORBIT_CORES;++i)
+        out->load[i]=-1;
+    FILE *cpu=fopen("/proc/stat","r");
+    if (cpu) {
+        char line[512], name[32];
+        for (uint32_t slot=0;slot<=MAGMA_ORBIT_CORES && fgets(line,sizeof(line),cpu);++slot) {
+            uint64_t p[8]={0};
+            if (sscanf(line,"%31s %" SCNu64 " %" SCNu64 " %" SCNu64 " %" SCNu64 " %" SCNu64
+                       " %" SCNu64 " %" SCNu64 " %" SCNu64,
+                       name,p,p+1,p+2,p+3,p+4,p+5,p+6,p+7)<5 || strncmp(name,"cpu",3))
+                break;
+            uint64_t total=0, idle=p[3]+p[4];
+            for (unsigned i=0;i<8;++i)
+                total+=p[i];
+            int percent=-1;
+            if (state->initialized && total>state->total[slot] && idle>=state->idle[slot]) {
+                uint64_t elapsed=total-state->total[slot], wait=idle-state->idle[slot];
+                percent=wait<=elapsed ? (int)(100.0*(elapsed-wait)/elapsed+.5) : 0;
+            }
+            state->total[slot]=total;
+            state->idle[slot]=idle;
+            if (slot==0)
+                out->cpu=percent;
+            else {
+                out->load[slot-1]=percent;
+                ++out->cores;
+            }
+        }
+        state->initialized=1;
+        fclose(cpu);
+    }
+    FILE *memory=fopen("/proc/meminfo","r");
+    if (memory) {
+        char name[32], line[128];
+        unsigned long total=0, available=0, cached=0, kib;
+        while (fgets(line,sizeof(line),memory)) {
+            if (sscanf(line,"%31s %lu",name,&kib)!=2) continue;
+            if (!strcmp(name,"MemTotal:")) total=kib;
+            if (!strcmp(name,"MemAvailable:")) available=kib;
+            if (!strcmp(name,"Cached:")) cached=kib;
+        }
+        out->ram_total_mib=(uint32_t)(total/1024);
+        out->ram_cached_mib=(uint32_t)(cached/1024);
+        out->ram_used_mib=available<=total?(uint32_t)((total-available)/1024):0;
+        fclose(memory);
+    }
+    out->gpu=devices("/sys/class/drm","card","device/gpu_busy_percent");
+    int temp=devices("/sys/class/thermal","thermal_zone","temp");
+    out->temperature=temp>=0?temp/1000:MAGMA_ORBIT_UNKNOWN;
+    out->network=connected();
+}
+
+uint32_t magma_orbit_affinity(pid_t child,int *cpus,uint32_t count)
+{
+    cpu_set_t set;
+    if (child<0 || sched_getaffinity(child,sizeof(set),&set))
+        return 0;
+    uint32_t used=0;
+    for (int i=0;i<CPU_SETSIZE && used<count;++i)
+        if (CPU_ISSET(i,&set))
+            cpus[used++]=i;
+    return used;
+}
+
+static int freeze_group(int group,int frozen)
+{
+    if (group<0)
+        return -1;
+    int file=openat(group,"cgroup.freeze",O_WRONLY|O_CLOEXEC|O_NOFOLLOW);
+    if (file<0)
+        return -1;
+    ssize_t n=write(file,frozen?"1":"0",1);
+    close(file);
+    return n==1?0:-1;
+}
+
+int magma_orbit_freeze(pid_t child,int group,int frozen)
+{
+    if (child<=1 || (frozen!=0 && frozen!=1))
+        return -EINVAL;
+    if (!freeze_group(group,frozen))
+        return MAGMA_FREEZE_CGROUP;
+    if (!kill(child,frozen?SIGSTOP:SIGCONT))
+        return MAGMA_FREEZE_SIGNAL;
+    return -errno;
+}
+
+int magma_orbit_limit(pid_t child,int cpu)
+{
+    if (child<=1 || cpu<0 || cpu>=CPU_SETSIZE)
+        return -EINVAL;
+    cpu_set_t set;
+    CPU_ZERO(&set);
+    CPU_SET(cpu,&set);
+    return sched_setaffinity(child,sizeof(set),&set)?-errno:0;
+}
+
+int magma_orbit_end(pid_t child,int group,int frozen)
+{
+    if (child<=1)
+        return -EINVAL;
+    if (frozen)
+        magma_orbit_freeze(child,group,0);
+    return kill(child,SIGTERM)?-errno:0;
+}

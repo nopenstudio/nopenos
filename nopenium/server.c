@@ -1,4 +1,5 @@
 #include "kms.h"
+#include "nopenos/orbit_admin.h"
 #include "session.h"
 
 #include <errno.h>
@@ -27,6 +28,7 @@ struct seat {
     unsigned count;
     uint32_t x, y;
     int dx, dy;
+    unsigned super;
     struct xkb_state *keyboard;
     struct xkb_compose_state *compose;
 };
@@ -117,17 +119,38 @@ static void keyboard(struct seat *seat, struct npi_session *session, uint16_t co
     xkb_keycode_t key = code + 8u;
     if (value != 2)
         xkb_state_update_key(seat->keyboard, key, value ? XKB_KEY_DOWN : XKB_KEY_UP);
+    if (session->orbit && (code == KEY_LEFTMETA || code == KEY_RIGHTMETA)) {
+        unsigned before = seat->super;
+        unsigned bit = code == KEY_LEFTMETA ? 1u : 2u;
+        seat->super = value ? seat->super | bit : seat->super & ~bit;
+        if (!!before != !!seat->super)
+            npi_keyboard(session, seat->super ? NPI_SUPER_DOWN : NPI_SUPER_UP, 0, NULL);
+        return;
+    }
     if (!value)
         return;
     xkb_keysym_t symbol = xkb_state_key_get_one_sym(seat->keyboard, key);
     bool ctrl = xkb_state_mod_name_is_active(seat->keyboard, XKB_MOD_NAME_CTRL, XKB_STATE_MODS_EFFECTIVE) > 0;
-    if (symbol == XKB_KEY_F2 && value == 1) {
+    if (!session->orbit && symbol == XKB_KEY_F2 && value == 1) {
         npi_toggle_size(session);
         return;
     }
     uint32_t modifiers = value == 2 ? NPI_REPEAT : 0;
     if (xkb_state_mod_name_is_active(seat->keyboard, XKB_MOD_NAME_SHIFT, XKB_STATE_MODS_EFFECTIVE) > 0)
         modifiers |= NPI_SHIFT;
+    if (!session->orbit && symbol == XKB_KEY_F4 && value == 1) {
+        npi_close_app(session);
+        return;
+    }
+    if (session->orbit && (symbol == XKB_KEY_F1 || symbol == XKB_KEY_Escape ||
+        (seat->super && (code == KEY_Q || code == KEY_E)))) {
+        if (value == 1) {
+            uint32_t action = symbol == XKB_KEY_F1 ? NPI_F1 : symbol == XKB_KEY_Escape ? NPI_ESCAPE :
+                              code == KEY_Q ? NPI_Q : NPI_E;
+            npi_keyboard(session, action, modifiers | (seat->super ? NPI_MOD_SUPER : 0), NULL);
+        }
+        return;
+    }
     if (ctrl) {
         if (code == KEY_A)
             npi_keyboard(session, NPI_SELECT_ALL, modifiers, NULL);
@@ -196,8 +219,14 @@ static void input(struct seat *seat, struct npi_session *session, unsigned index
             seat->dx = add_motion(seat->dx, event.value);
         else if (event.type == EV_REL && event.code == REL_Y)
             seat->dy = add_motion(seat->dy, event.value);
+        else if (event.type == EV_REL && event.code == REL_WHEEL && session->orbit)
+            npi_scroll_input(session, event.value);
         else if (event.type == EV_KEY && event.code == BTN_LEFT)
             send_pointer(seat, session, event.value ? NPI_DOWN : NPI_UP);
+        else if (event.type == EV_KEY && event.code == BTN_MIDDLE && session->orbit) {
+            if (event.value == 1)
+                send_pointer(seat, session, NPI_MIDDLE);
+        }
         else if (event.type == EV_KEY && event.code <= KEY_MAX)
             keyboard(seat, session, event.code, event.value);
         else if (event.type == EV_SYN && event.code == SYN_REPORT && (seat->dx || seat->dy))
@@ -205,6 +234,10 @@ static void input(struct seat *seat, struct npi_session *session, unsigned index
         else if (event.type == EV_SYN && event.code == SYN_DROPPED) {
             seat->dx = seat->dy = 0;
             session->capture = -1;
+            if (seat->super) {
+                seat->super = 0;
+                npi_keyboard(session, NPI_SUPER_UP, 0, NULL);
+            }
             if (seat->compose)
                 xkb_compose_state_reset(seat->compose);
             struct xkb_state *reset = xkb_state_new(xkb_state_get_keymap(seat->keyboard));
@@ -247,20 +280,44 @@ static bool spawn_client(struct npi_client *client, int index, const char *binar
         return false;
     }
     client->socket = sockets[0];
+    client->pid = pid;
     return true;
 }
 
 static int run(struct npi_kms *kms, struct seat *seat, struct npi_session *session)
 {
+    uint32_t presented = 0;
+    bool partial_reported = false;
     while (!stopped) {
         const bool painting = session->dirty && !kms->pending;
         if (painting) {
             struct npi_scanout *buffer = &kms->buffers[kms->front ^ 1u];
-            npi_paint(session, buffer->pixels, buffer->pitch / 4, seat->x, seat->y);
-            if (npi_kms_present(kms) < 0) {
+            struct npi_damage damage = session->damage;
+            const struct npi_client *shell = &session->clients[NPI_SHELL];
+            if (session->orbit && shell->pixels && damage.width && damage.height) {
+                struct npi_damage repair = buffer->rendered ? npi_damage_join(damage, kms->last_damage)
+                    : (struct npi_damage){0, 0, session->width, session->height};
+                for (uint32_t row = repair.y; row < repair.y + repair.height; ++row)
+                    memcpy((char *)buffer->pixels + (size_t)row * buffer->pitch + 4u * repair.x,
+                           shell->pixels + (size_t)row * session->width + repair.x, 4u * repair.width);
+            } else {
+                npi_paint(session, buffer->pixels, buffer->pitch / 4, seat->x, seat->y);
+                damage = (struct npi_damage){0, 0, session->width, session->height};
+            }
+            buffer->rendered = true;
+            kms->last_damage = damage;
+            session->damage = (struct npi_damage){0};
+            if (npi_kms_present(kms, session->orbit ? damage : (struct npi_damage){0}) < 0) {
                 perror("nopenium: DRM page flip");
                 return 1;
             }
+            if (session->orbit && !partial_reported && (damage.width < session->width || damage.height < session->height)) {
+                fprintf(stderr,"nopenium: partial KMS scanout %ux%u FB_DAMAGE_CLIPS=%s\n",
+                        damage.width,damage.height,kms->plane?"on":"fallback");
+                partial_reported = true;
+            }
+            presented = session->orbit_frame;
+            session->orbit_frame = 0;
             session->dirty = false;
         }
         struct pollfd fds[1 + NPI_CLIENTS + INPUT_MAX] = {
@@ -268,7 +325,7 @@ static int run(struct npi_kms *kms, struct seat *seat, struct npi_session *sessi
         };
         for (unsigned i = 0; i < seat->count; ++i)
             fds[1 + NPI_CLIENTS + i] = (struct pollfd){seat->fds[i], POLLIN, 0};
-        int ready = poll(fds, 1 + NPI_CLIENTS + seat->count, kms->pending ? 2000 : 1000);
+        int ready = poll(fds, 1 + NPI_CLIENTS + seat->count, kms->pending ? 2000 : -1);
         if (ready == 0 && kms->pending) {
             fputs("nopenium: DRM page flip timeout\n", stderr);
             return 1;
@@ -278,14 +335,24 @@ static int run(struct npi_kms *kms, struct seat *seat, struct npi_session *sessi
                 continue;
             return 1;
         }
-        if (fds[0].revents && ((fds[0].revents & ~POLLIN) || npi_kms_events(kms) < 0))
-            return 1;
+        if (fds[0].revents) {
+            if ((fds[0].revents & ~POLLIN) || npi_kms_events(kms) < 0)
+                return 1;
+            if (!kms->pending && presented) {
+                npi_orbit_presented(session, presented);
+                presented = 0;
+            }
+        }
         for (int i = 0; i < NPI_CLIENTS; ++i)
             if (fds[1 + i].revents && session->clients[i].socket >= 0) {
                 int previous = session->focus;
                 npi_client_message(session, i);
-                if (seat->compose && previous != session->focus)
-                    xkb_compose_state_reset(seat->compose);
+                if (previous != session->focus) {
+                    if (seat->compose)
+                        xkb_compose_state_reset(seat->compose);
+                    if (session->orbit && session->focus >= 0)
+                        npi_pointer(session, seat->x, seat->y, NPI_MOVE);
+                }
                 if (session->clients[i].socket < 0)
                     fprintf(stderr, "nopenium: client %d disconnected, resources reclaimed\n", i);
             }
@@ -299,6 +366,20 @@ static int run(struct npi_kms *kms, struct seat *seat, struct npi_session *sessi
     return 0;
 }
 
+static bool start_seat(struct npi_session *session,const char *shell)
+{
+    if (!spawn_client(&session->clients[NPI_SHELL],NPI_SHELL,shell))
+        return false;
+    if (session->orbit) {
+        if (orbit_admin_start(session->clients[NPI_SHELL].pid)<0)
+            fputs("nopenium: root console authorization unavailable\n",stderr);
+        else
+            fputs("nopenium: root console authorization ready\n",stderr);
+        return true;
+    }
+    return spawn_client(&session->clients[NPI_APP],NPI_APP,CLIENT_PATH);
+}
+
 int main(int argc, char **argv)
 {
     struct npi_kms kms = {.fd = -1};
@@ -308,11 +389,12 @@ int main(int argc, char **argv)
     struct sigaction action = {.sa_handler = stop};
     sigemptyset(&action.sa_mask);
     sigaction(SIGTERM, &action, NULL);
-    const char *layout = argc == 2 && strcmp(argv[1], "tr") == 0 ? "tr" : "us";
+    const char *layout = argc >= 2 && strcmp(argv[1], "tr") == 0 ? "tr" : "us";
+    session.orbit = argc == 3 && !strcmp(argv[2], "orbit");
+    const char *shell = session.orbit ? "/bin/nopenium-orbit" : CLIENT_PATH;
     int status = 1;
     if (npi_kms_open(&kms) == 0 && open_seat(&seat, layout) &&
-        spawn_client(&session.clients[NPI_SHELL], NPI_SHELL, CLIENT_PATH) &&
-        spawn_client(&session.clients[NPI_APP], NPI_APP, CLIENT_PATH) && drop_uid(2199)) {
+        start_seat(&session,shell) && drop_uid(2199)) {
         session.width = kms.mode.hdisplay;
         session.height = kms.mode.vdisplay;
         fprintf(stderr, "nopenium: broker uid=%u, protocol=%u\n", (unsigned)geteuid(), NPI_VERSION);

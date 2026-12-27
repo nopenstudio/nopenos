@@ -3,6 +3,7 @@
 
 #include <fcntl.h>
 #include <stdio.h>
+#include <string.h>
 #include <sys/mman.h>
 #include <unistd.h>
 #include <xf86drm.h>
@@ -106,6 +107,47 @@ static bool find_output(struct npi_kms *kms, const drmModeRes *resources)
     return kms->crtc != 0;
 }
 
+static void enable_damage(struct npi_kms *kms)
+{
+    if (drmSetClientCap(kms->fd, DRM_CLIENT_CAP_ATOMIC, 1) != 0)
+        return;
+    drmModePlaneResPtr planes = drmModeGetPlaneResources(kms->fd);
+    if (!planes)
+        return;
+    for (uint32_t i = 0; i < planes->count_planes && !kms->plane; ++i) {
+        drmModePlanePtr plane = drmModeGetPlane(kms->fd, planes->planes[i]);
+        if (!plane)
+            continue;
+        if (plane->crtc_id == kms->crtc) {
+            drmModeObjectPropertiesPtr values = drmModeObjectGetProperties(kms->fd, plane->plane_id, DRM_MODE_OBJECT_PLANE);
+            uint32_t fb = 0, damage = 0;
+            bool primary = false;
+            if (values) {
+                for (uint32_t j = 0; j < values->count_props; ++j) {
+                    drmModePropertyPtr property = drmModeGetProperty(kms->fd, values->props[j]);
+                    if (!property)
+                        continue;
+                    if (!strcmp(property->name, "type"))
+                        primary = values->prop_values[j] == DRM_PLANE_TYPE_PRIMARY;
+                    else if (!strcmp(property->name, "FB_ID"))
+                        fb = property->prop_id;
+                    else if (!strcmp(property->name, "FB_DAMAGE_CLIPS"))
+                        damage = property->prop_id;
+                    drmModeFreeProperty(property);
+                }
+                drmModeFreeObjectProperties(values);
+            }
+            if (primary && fb && damage) {
+                kms->plane = plane->plane_id;
+                kms->plane_fb = fb;
+                kms->plane_damage = damage;
+            }
+        }
+        drmModeFreePlane(plane);
+    }
+    drmModeFreePlaneResources(planes);
+}
+
 int npi_kms_open(struct npi_kms *kms)
 {
     *kms = (struct npi_kms){.fd = -1};
@@ -127,6 +169,7 @@ int npi_kms_open(struct npi_kms *kms)
                 drmModeSetCrtc(kms->fd, kms->crtc, kms->buffers[0].framebuffer,
                               0, 0, &kms->connector, 1, &kms->mode) == 0) {
                 kms->active = true;
+                enable_damage(kms);
                 fprintf(stderr, "nopenium: KMS %s %ux%u\n", path, kms->mode.hdisplay, kms->mode.vdisplay);
                 return 0;
             }
@@ -147,12 +190,31 @@ static void flipped(int fd, unsigned sequence, unsigned sec, unsigned usec, void
     kms->pending = false;
 }
 
-int npi_kms_present(struct npi_kms *kms)
+int npi_kms_present(struct npi_kms *kms, struct npi_damage damage)
 {
     if (kms->pending)
         return -1;
-    int status = drmModePageFlip(kms->fd, kms->crtc, kms->buffers[kms->front ^ 1u].framebuffer,
-                                 DRM_MODE_PAGE_FLIP_EVENT, kms);
+    uint32_t framebuffer = kms->buffers[kms->front ^ 1u].framebuffer;
+    int status = -1;
+    if (kms->plane && damage.width && damage.height) {
+        struct drm_mode_rect area = {damage.x, damage.y, damage.x + damage.width, damage.y + damage.height};
+        drmModeAtomicReqPtr request = drmModeAtomicAlloc();
+        uint32_t blob = 0;
+        if (request && drmModeCreatePropertyBlob(kms->fd, &area, sizeof(area), &blob) == 0 &&
+            drmModeAtomicAddProperty(request, kms->plane, kms->plane_fb, framebuffer) >= 0 &&
+            drmModeAtomicAddProperty(request, kms->plane, kms->plane_damage, blob) >= 0)
+            status = drmModeAtomicCommit(kms->fd, request, DRM_MODE_ATOMIC_NONBLOCK | DRM_MODE_PAGE_FLIP_EVENT, kms);
+        if (blob)
+            drmModeDestroyPropertyBlob(kms->fd, blob);
+        if (request)
+            drmModeAtomicFree(request);
+        if (status < 0) {
+            kms->plane = 0;
+            fprintf(stderr, "nopenium: FB_DAMAGE_CLIPS unavailable, using page flip\n");
+        }
+    }
+    if (status < 0)
+        status = drmModePageFlip(kms->fd, kms->crtc, framebuffer, DRM_MODE_PAGE_FLIP_EVENT, kms);
     if (status == 0)
         kms->pending = true;
     return status;

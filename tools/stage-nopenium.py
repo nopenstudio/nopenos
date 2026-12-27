@@ -41,12 +41,19 @@ def stage(args):
     ):
         copy(source, root, target)
         dynamic_dependencies(source, root)
+    if args.orbit_engine:
+        orbit = args.orbit_engine / "nopenium-orbit"
+        copy(orbit, root, "/bin/nopenium-orbit")
+        dynamic_dependencies(orbit, root)
+        copy(args.orbit_engine / "runtime/build/libnopen_runtime.so", root, "/usr/lib/libnopen_runtime.so")
     copy(args.busybox, root, "/bin/busybox")
     copy(args.font, root, "/usr/share/nopenium/DejaVuSans.ttf")
     if args.compose:
         copy(args.compose, root, "/usr/share/nopenium/Compose")
     for package in ("theme.app", "launch.app"):
         copy(args.engine / package, root, f"/usr/share/nopenium/{package}")
+    if args.orbit_engine:
+        copy(args.orbit_engine / "launch.app", root, "/usr/share/nopenium/launch.app")
     xkb = root / "usr/share/X11/xkb"
     xkb.parent.mkdir(parents=True, exist_ok=True)
     shutil.copytree(args.xkb, xkb)
@@ -92,6 +99,7 @@ if __name__ == "__main__":
     for name in ("root", "server", "engine", "icd", "busybox", "font", "xkb"):
         parser.add_argument(f"--{name}", type=Path, required=True)
     parser.add_argument("--compose", type=Path)
+    parser.add_argument("--orbit-engine", type=Path)
     parser.add_argument("--vulkan-api", required=True)
     parser.add_argument("--module", type=Path, action="append", default=[])
     stage(parser.parse_args())

@@ -1,4 +1,5 @@
 #include "app.h"
+#include "nopen_shell_api4.h"
 #include "nopenos/system.h"
 
 #include <errno.h>
@@ -303,13 +304,10 @@ int main(int argc, char **argv)
 
     if (argc < 3 || strcmp(argv[1], "run") != 0)
         goto usage;
-    if (getuid() == 0 || geteuid() == 0) {
-        fputs("nopenruntime: run requires an unprivileged user\n", stderr);
-        return EXIT_FAILURE;
-    }
     const char *libraries[64];
     const char *net_allow[64];
-    nopenos_app_options options = {.libraries = libraries, .net_allow = net_allow};
+    const char *exec_allow[64];
+    nopenos_app_options options = {.libraries = libraries, .net_allow = net_allow, .exec_allow = exec_allow};
     int index = 2;
     while (index < argc && strncmp(argv[index], "--", 2) == 0) {
         const char *flag = argv[index++];
@@ -317,6 +315,24 @@ int main(int argc, char **argv)
             break;
         if (strcmp(flag, "--console") == 0) {
             options.console = true;
+        } else if (strcmp(flag, "--shell") == 0) {
+            options.console = true;
+            options.shell_grants |= NPA4_FS | NPA4_PROCESS | NPA4_TERMINAL;
+        } else if (strcmp(flag, "--fs") == 0) {
+            options.shell_grants |= NPA4_FS;
+        } else if (strcmp(flag, "--process") == 0) {
+            options.shell_grants |= NPA4_PROCESS;
+        } else if (strcmp(flag, "--terminal") == 0) {
+            options.shell_grants |= NPA4_TERMINAL;
+        } else if (strcmp(flag, "--us") == 0) {
+            options.shell_grants |= NPA4_ADMIN;
+        } else if (index < argc && !strcmp(flag, "--fs-root")) {
+            options.fs_root = argv[index++];
+            options.shell_grants |= NPA4_FS;
+        } else if (index < argc && !strcmp(flag, "--exec-allow") &&
+                   options.exec_allow_count < sizeof(exec_allow)/sizeof(*exec_allow)) {
+            exec_allow[options.exec_allow_count++] = argv[index++];
+            options.shell_grants |= NPA4_PROCESS;
         } else if (strcmp(flag, "--random") == 0) {
             options.random = true;
         } else if (index < argc && strcmp(flag, "--assets") == 0) {
@@ -337,12 +353,20 @@ int main(int argc, char **argv)
     }
     if (index == argc)
         goto usage;
+    /* Existing unprivileged runtime rule, with an explicit root-admin entry.
+       Elevated scripts cannot acquire the ordinary spawn/filesystem APIs. */
+    if ((getuid() == 0 || geteuid() == 0) &&
+        (!(options.shell_grants & NPA4_ADMIN) || (options.shell_grants & (NPA4_PROCESS | NPA4_FS)) ||
+         options.assets || options.save || options.net_allow_count || options.library_count)) {
+        fputs("nopenruntime: run requires an unprivileged user or a restricted root --us session\n", stderr);
+        return EXIT_FAILURE;
+    }
     options.args = (const char *const *)(argv + index + 1);
     options.arg_count = (size_t)(argc - index - 1);
     return nopenos_run_app(argv[index], &options);
 
 usage:
-    fputs("usage: nopenruntime run [--console] [--random] [--assets DIR] [--save DIR] [--net-allow HOST:PORT] [--net-ca FILE] [--lib FILE] package.app [ARG ...]\n",
+    fputs("usage: nopenruntime run [--console] [--random] [--assets DIR] [--save DIR] [--net-allow HOST:PORT] [--net-ca FILE] [--lib FILE] [--shell|--fs|--process|--terminal] [--fs-root DIR] [--exec-allow ELF] [--us] package.app [ARG ...]\n",
           stderr);
     return 2;
 }

@@ -1,0 +1,50 @@
+# provider|Turkish alias|C operation|explicit argument types|result
+os.dosya.sistem|Dizin.Aç|fs_open|P|Handle
+os.dosya.sistem|Dizin.Geçerli|pwd|I|Yazı
+os.dosya.sistem|Dizin.Değiştir|cd|IT|Durum
+os.dosya.sistem|Dizin.Listele|list|IT|Yazı
+os.dosya.sistem|Dizin.Oluştur|mkdir|IT|Durum
+os.dosya.sistem|Dizin.Sil|rmdir|IT|Durum
+os.dosya.sistem|Dizin.Var Mı|exists|IT|Tam Sayı
+os.dosya.sistem|Dosya Sistemi.Oku|read|IT|Yazı
+os.dosya.sistem|Dosya Sistemi.Yaz|write|ITT|Durum
+os.dosya.sistem|Dosya Sistemi.Kopyala|copy|ITT|Durum
+os.dosya.sistem|Dosya Sistemi.Taşı|move|ITT|Durum
+os.dosya.sistem|Dosya Sistemi.Sil|unlink|IT|Durum
+os.dosya.sistem|Dosya Sistemi.Bilgi|info|IT|Yazı
+os.dosya.sistem|Dosya Sistemi.Disk Bilgisi|disk|I|Yazı
+os.dosya.sistem|Dosya Sistemi.Kapat|fs_close|I|-
+os.surec|Süreç.Aç|process_open|P|Handle
+os.surec|Süreç.Başlat|spawn|ITLTT|Handle
+os.surec|Süreç.Girdi Yaz|send|ITI|Tam Sayı
+os.surec|Süreç.Girdi Kapat|end_input|I|-
+os.surec|Süreç.Çıktı Oku|receive|II|Yazı
+os.surec|Süreç.Hata Oku|receive_error|II|Yazı
+os.surec|Süreç.Bekle|wait|II|Tam Sayı
+os.surec|Süreç.Durum|running|I|Tam Sayı
+os.surec|Süreç.Kes|interrupt|I|Durum
+os.surec|Süreç.Sonlandır|terminate|I|Durum
+os.surec|Süreç.Kapat|process_close|I|-
+os.surec|Ortam.Al|env_get|IT|Yazı
+os.surec|Ortam.Ayarla|env_set|ITT|Durum
+os.surec|Ortam.Sil|env_remove|IT|Durum
+os.surec|Ortam.Listele|env_list|I|Yazı
+os.ucbirim|Uçbirim.Aç|terminal_open|P|Handle
+os.ucbirim|Uçbirim.Olay Bekle|terminal_wait|II|Yazı
+os.ucbirim|Uçbirim.Tuş Al|terminal_key|I|Yazı
+os.ucbirim|Uçbirim.Satır Al|terminal_line|I|Yazı
+os.ucbirim|Uçbirim.Boyut Al|terminal_size|I|Yazı
+os.ucbirim|Uçbirim.Temizle|terminal_clear|I|-
+os.ucbirim|Uçbirim.Kapat|terminal_close|I|-
+os.us|Üs.Aç|admin_open|P|Handle
+os.us|Üs.Ortam Durumu|admin_realms|I|Yazı
+os.us|Üs.Süreç Ağacı|admin_tree|I|Yazı
+os.us|Üs.Servis Durumu|admin_services|I|Yazı
+os.us|Üs.Dondur|admin_freeze|II|Durum
+os.us|Üs.Uyandır|admin_thaw|II|Durum
+os.us|Üs.Çekirdek Ata|admin_affinity|III|Durum
+os.us|Üs.Uygulama Sonlandır|admin_terminate|II|Durum
+os.us|Üs.Kritik İstek|admin_request|II|Tam Sayı
+os.us|Üs.Onayla|admin_approve|II|Durum
+os.us|Üs.İptal Et|admin_cancel|II|Durum
+os.us|Üs.Kapat|admin_close|I|-

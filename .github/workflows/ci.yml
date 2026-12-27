@@ -21,3 +21,5 @@ jobs:
           python3 scripts/ns-style-check.py
       - name: Run API 1, API 2A, and API 3.5 C11 test suites
         run: make api1-test api2-test api35-test api35-sanitize
+      - name: Run API 4 isolation and sanitizers
+        run: make api4-test api4-sanitize

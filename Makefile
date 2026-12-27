@@ -180,8 +180,8 @@ nopenium: nopenium-client $(BUILD_DIR)/nopenium-server
 $(BUILD_DIR)/npi-protocol.o: nopenium/protocol.c include/nopenos/nopenium.h | $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) -D_GNU_SOURCE -Iinclude $(WARNINGS) $(CFLAGS) -c $< -o "$@"
 
-$(BUILD_DIR)/libnopenium.a: $(BUILD_DIR)/npi-protocol.o
-	$(AR) rcs "$@" "$<"
+$(BUILD_DIR)/libnopenium.a: $(BUILD_DIR)/npi-protocol.o $(BUILD_DIR)/magma-orbit.o
+	$(AR) rcs "$@" $^
 
 $(BUILD_DIR)/nopenium-server: nopenium/server.c nopenium/kms.c nopenium/kms.h $(NPI_SOURCES) $(NPI_HEADERS) | $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) -D_GNU_SOURCE -Iinclude $(NPI_CFLAGS) $(WARNINGS) $(CFLAGS) $(LDFLAGS) \
@@ -199,3 +199,6 @@ nopenium-image: all
 	$(PYTHON) tools/mkinitramfs.py --runtime "$(BUILD_DIR)/nopenruntime" \
 		--ctl "$(BUILD_DIR)/nopenctl" --boot-app "$(BOOT_APP)" --overlay "$(NOPENIUM_ROOT)" \
 		"$(BUILD_DIR)/nopenium.cpio.gz"
+
+$(BUILD_DIR)/magma-orbit.o: magma/orbit.c include/nopenos/orbit.h | $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) -D_GNU_SOURCE -Iinclude $(WARNINGS) $(CFLAGS) -c $< -o "$@"

@@ -129,7 +129,7 @@ def verify(qmp, guest, out):
     qmp.screenshot(out / "dpi.png")
 
     qmp.move(84, 24)
-    qmp.click()
+    qmp.key("f4")
     log("app surface=2 closed")
     pixels(970, 380, "101826", "released window")
     qmp.screenshot(out / "closed.png")
@@ -144,12 +144,55 @@ def verify(qmp, guest, out):
     print("PASS NopenOS QEMU: DRM/KMS, two native clients, Turkish input, Runtime theme/text, 1.25 DPI and close/reopen")
 
 
+def verify_orbit(qmp, guest, out):
+    serial = out / "serial.log"
+    temporary = out / "pixel.ppm"
+
+    def log(fragment):
+        await_condition(lambda: fragment in serial.read_text(errors="replace"), fragment, guest, timeout=120)
+
+    log("nopenruntime: pid=1 api=1")
+    log("nopenium: KMS /dev/dri/card0 1024x768")
+    log("nopenium-orbit: uid=2100 Vulkan=")
+    await_condition(lambda: qmp.pixel(temporary, 101, 86) == bytes.fromhex("0b0c10"),
+                    "carbon cockpit scanout", guest)
+    qmp.screenshot(out / "orbit-cockpit.png")
+    print("PASS QEMU NopenOS → Magma → Nopenium DRM/KMS cockpit")
+    qmp.key("f1")
+    await_condition(lambda: serial.read_text(errors="replace").count("immutable Vulkan surface ready") >= 5,
+                    "five separate Vulkan clients", guest, timeout=120)
+    await_condition(lambda: qmp.pixel(temporary, 510, 270) == bytes.fromhex("0b0c10"),
+                    "displayed Vulkan scene", guest, timeout=45)
+    qmp.screenshot(out / "orbit-deck.png")
+    print("PASS QEMU five native Vulkan clients")
+
+    qmp.move(96, 325)
+    qmp.click()
+    await_condition(lambda: qmp.pixel(temporary, 940, 630) == bytes.fromhex("14161d"),
+                    "frameless Notes content", guest, timeout=45)
+    qmp.move(24, 28)
+    qmp.click()
+    for keys in (("shift", "apostrophe"), ("z",), ("m",), ("apostrophe",), ("r",), ("spc",),
+                 ("i",), ("semicolon",), ("i",), ("k",)):
+        qmp.key(*keys)
+    qmp.key("tab")
+    qmp.key("ret")
+    qmp.screenshot(out / "orbit-runtime-pending.png")
+    log("events=1 text=İzmir ışık")
+    time.sleep(1)
+    qmp.screenshot(out / "orbit-runtime.png")
+    (out / "orbit-runtime-pending.png").unlink()
+    print("PASS QEMU evdev Turkish input → NopenScript → Runtime → NopenUI → KMS")
+
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--qemu", default="qemu-system-x86_64")
     for name in ("kernel", "image", "out"):
         parser.add_argument(f"--{name}", type=Path, required=True)
     parser.add_argument("--roms", type=Path)
+    parser.add_argument("--orbit", action="store_true")
     args = parser.parse_args()
     out = args.out.resolve()
     out.mkdir(parents=True, exist_ok=False)
@@ -158,18 +201,19 @@ def main():
     if args.roms:
         command += ["-L", str(args.roms)]
     command += [
-        "-machine", "q35,accel=tcg", "-cpu", "max", "-smp", "2", "-m", "1536M",
+        "-machine", "q35,accel=tcg", "-cpu", "max", "-smp", "3" if args.orbit else "2", "-m", "2560M" if args.orbit else "1536M",
         "-vga", "none", "-device", "virtio-vga", "-device", "virtio-keyboard-pci", "-device", "virtio-mouse-pci",
         "-display", "none", "-nic", "none", "-monitor", "none",
         "-serial", f"file:{out / 'serial.log'}", "-qmp", f"unix:{monitor},server=on,wait=off", "-no-reboot",
-        "-kernel", str(args.kernel), "-initrd", str(args.image), "-append", "console=ttyS0 nopenium=tr loglevel=5",
+        "-kernel", str(args.kernel), "-initrd", str(args.image), "-append", f"console=ttyS0 nopenium={'orbit' if args.orbit else 'tr'} loglevel=5",
     ]
     with (out / "qemu.log").open("wb") as emulator_log:
         with subprocess.Popen(command, stdout=emulator_log, stderr=subprocess.STDOUT) as guest:
             try:
                 await_condition(monitor.exists, "QMP socket", guest)
                 with Qmp(monitor) as qmp:
-                    verify(qmp, guest, out)
+                    verify_session = verify_orbit if args.orbit else verify
+                    verify_session(qmp, guest, out)
                     try:
                         qmp.call("quit")
                     except RuntimeError:

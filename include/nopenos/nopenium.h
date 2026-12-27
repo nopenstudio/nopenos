@@ -11,14 +11,15 @@
 enum npi_opcode {
     NPI_CREATE = 1, NPI_FRAME, NPI_CLOSE, NPI_LAUNCH,
     NPI_CONFIGURE = 16, NPI_FRAME_DONE, NPI_CLOSED, NPI_ACTIVATE,
-    NPI_FOCUS, NPI_POINTER, NPI_KEY, NPI_TEXT
+    NPI_FOCUS, NPI_POINTER, NPI_KEY, NPI_TEXT, NPI_WHEEL
 };
-enum npi_pointer { NPI_MOVE = 1, NPI_DOWN, NPI_UP };
+enum npi_pointer { NPI_MOVE = 1, NPI_DOWN, NPI_UP, NPI_MIDDLE };
 enum npi_key {
     NPI_TAB = 1, NPI_ENTER, NPI_SPACE, NPI_BACKSPACE, NPI_DELETE,
-    NPI_LEFT, NPI_RIGHT, NPI_HOME, NPI_END, NPI_SELECT_ALL
+    NPI_LEFT, NPI_RIGHT, NPI_HOME, NPI_END, NPI_SELECT_ALL,
+    NPI_SUPER_DOWN, NPI_SUPER_UP, NPI_Q, NPI_E, NPI_F1, NPI_ESCAPE
 };
-enum npi_mod { NPI_SHIFT = 1, NPI_REPEAT = 2 };
+enum npi_mod { NPI_SHIFT = 1, NPI_REPEAT = 2, NPI_MOD_SUPER = 4 };
 
 /* v1 packets have eight little-endian words followed by 32 zero-padded bytes.
  * The kernel grants the fd through the launch supervisor, one connection per client.

@@ -7,8 +7,6 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-#define TITLE 32u
-
 static void release_frame(struct npi_client *client)
 {
     if (client->pixels)
@@ -169,7 +167,9 @@ void npi_client_message(struct npi_session *session, int index)
         }
         /* A queued frame can arrive after a compositor CONFIGURE. Discard it and
          * acknowledge that serial without accepting the buffer for the new size. */
-        if (valid)
+        if (valid && session->orbit && index == NPI_SHELL && message.serial == client->serial)
+            session->orbit_frame = message.serial;
+        else if (valid)
             send_event(session, index, (struct npi_message){.op = NPI_FRAME_DONE, .a = message.serial});
         break;
     case NPI_CLOSE:
@@ -215,22 +215,32 @@ void npi_keyboard(struct npi_session *session, uint32_t key, uint32_t modifiers,
     }
 }
 
+void npi_orbit_presented(struct npi_session *session, uint32_t serial)
+{
+    if (serial && serial == session->clients[NPI_SHELL].serial)
+        send_event(session, NPI_SHELL, (struct npi_message){.op=NPI_FRAME_DONE,.a=serial});
+}
+
+void npi_close_app(struct npi_session *session)
+{
+    close_surface(session, NPI_APP);
+}
+
+void npi_scroll_input(struct npi_session *session, int32_t delta)
+{
+    if (session->orbit && session->focus >= 0 && delta)
+        send_event(session, session->focus, (struct npi_message){.op=NPI_WHEEL,.a=(uint32_t)delta});
+}
+
 void npi_pointer(struct npi_session *session, uint32_t x, uint32_t y, uint32_t action)
 {
     const struct npi_client *app = &session->clients[NPI_APP];
     bool in_app = app->id && x >= app->x && x < app->x + app->width &&
-                  y >= app->y - TITLE && y < app->y + app->height;
+                  y >= app->y && y < app->y + app->height;
     int index = in_app ? NPI_APP : NPI_SHELL;
-    session->dirty = true;
+    if (!session->orbit)
+        session->dirty = true;
     if (action == NPI_DOWN) {
-        if (in_app && y < app->y) {
-            if (x >= app->x + app->width - TITLE) {
-                close_surface(session, NPI_APP);
-                return;
-            }
-            focus(session, NPI_APP);
-            return;
-        }
         focus(session, index);
         session->capture = session->clients[index].id ? index : -1;
     }
@@ -262,14 +272,6 @@ void npi_paint(const struct npi_session *session, uint32_t *target, uint32_t str
             memcpy(target + (size_t)row * stride, shell->pixels + (size_t)row * shell->width, shell->width * 4u);
     if (app->id) {
         uint32_t left = app->x, top = app->y, width = app->width;
-        box(target, stride, left - 2, top - TITLE - 2, width + 4, app->height + TITLE + 4, 0x5179ab);
-        box(target, stride, left, top - TITLE, width, TITLE, session->focus == NPI_APP ? 0x244e84 : 0x33415a);
-        box(target, stride, left + width - TITLE, top - TITLE, TITLE, TITLE, 0x842b46);
-        for (uint32_t i = 0; i < 10; ++i) {
-            uint32_t row = top - 21 + i;
-            box(target, stride, left + width - 21 + i, row, 2, 1, 0xffffff);
-            box(target, stride, left + width - 12 - i, row, 2, 1, 0xffffff);
-        }
         if (!app->pixels)
             box(target, stride, left, top, width, app->height, 0x101826);
         else
@@ -277,6 +279,8 @@ void npi_paint(const struct npi_session *session, uint32_t *target, uint32_t str
                 memcpy(target + (size_t)(top + row) * stride + left,
                        app->pixels + (size_t)row * width, width * 4u);
     }
+    if (session->orbit)
+        return;
     uint32_t size = session->height - y < 14 ? session->height - y : 14;
     for (uint32_t row = 0; row < size; ++row) {
         uint32_t width = row / 2 + 2;

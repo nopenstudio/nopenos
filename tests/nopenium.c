@@ -1,6 +1,7 @@
 #include "session.h"
 
 #include <fcntl.h>
+#include <poll.h>
 #include <stdio.h>
 #include <signal.h>
 #include <stdlib.h>
@@ -94,7 +95,7 @@ int main(void)
     request(&s, NPI_APP, app, (struct npi_message){.op = NPI_FRAME, .id = view.id, .serial = view.serial}, buffer);
     CHECK(expect(app, NPI_FRAME_DONE).a == view.serial && !s.clients[NPI_APP].pixels);
     close(buffer);
-    npi_pointer(&s, s.clients[NPI_APP].x + resized.a - 10, s.clients[NPI_APP].y - 10, NPI_DOWN);
+    npi_close_app(&s);
     CHECK(expect(app, NPI_CLOSED).id == view.id && expect(shell, NPI_FOCUS).a == 1);
     CHECK(!s.clients[NPI_APP].id && s.focus == NPI_SHELL);
     buffer = make_frame(resized);
@@ -149,6 +150,25 @@ int main(void)
     npi_client_message(&s, NPI_SHELL);
     CHECK(s.clients[NPI_SHELL].socket == -1);
     close(shell);
+    s.orbit = true;
+    shell = connect_client(&s, NPI_SHELL);
+    request(&s, NPI_SHELL, shell, (struct npi_message){.op=NPI_CREATE}, -1);
+    struct npi_message orbit = expect(shell, NPI_CONFIGURE);
+    expect(shell, NPI_FOCUS);
+    buffer = make_frame(orbit);
+    request(&s, NPI_SHELL, shell, (struct npi_message){.op=NPI_FRAME,.id=orbit.id,.serial=orbit.serial}, buffer);
+    close(buffer);
+    struct pollfd acknowledgement = {.fd=shell,.events=POLLIN};
+    CHECK(s.orbit_frame == orbit.serial && poll(&acknowledgement,1,0) == 0);
+    npi_orbit_presented(&s, orbit.serial);
+    CHECK(expect(shell,NPI_FRAME_DONE).a == orbit.serial);
+    npi_scroll_input(&s,-1);
+    CHECK((int32_t)expect(shell,NPI_WHEEL).a == -1);
+    npi_pointer(&s,44,12,NPI_MIDDLE);
+    CHECK(expect(shell,NPI_POINTER).c == NPI_MIDDLE);
+    npi_disconnect(&s,NPI_SHELL);
+    close(shell);
+    puts("PASS Orbit protocol: page-flip acknowledgement, seat wheel and middle click");
     puts("PASS Nopenium protocol: sealed frame, version/size rejection, role/handle/serial isolation, focused input, resize, close/reopen and EOF cleanup");
     return 0;
 }

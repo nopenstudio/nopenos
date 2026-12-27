@@ -171,7 +171,7 @@ static pid_t start_nopenium(const sigset_t *previous)
     fclose(file);
     if (!read)
         return 0;
-    const char *layout = NULL;
+    const char *layout = NULL, *mode = NULL;
     char *save = NULL;
     for (char *word = strtok_r(command, " \t\r\n", &save); word;
          word = strtok_r(NULL, " \t\r\n", &save)) {
@@ -179,6 +179,10 @@ static pid_t start_nopenium(const sigset_t *previous)
             layout = "us";
         if (strcmp(word, "nopenium=tr") == 0)
             layout = "tr";
+        if (strcmp(word, "nopenium=orbit") == 0) {
+            layout = "tr";
+            mode = "orbit";
+        }
         if (strcmp(word, "nopenium=off") == 0)
             return 0;
     }
@@ -188,7 +192,7 @@ static pid_t start_nopenium(const sigset_t *previous)
     if (child == 0) {
         if (sigprocmask(SIG_SETMASK, previous, NULL) == -1)
             _exit(125);
-        execl("/sbin/nopenium-start", "nopenium-start", layout, (char *)NULL);
+        execl("/sbin/nopenium-start", "nopenium-start", layout, mode, (char *)NULL);
         perror("nopenruntime: nopenium start");
         _exit(126);
     }

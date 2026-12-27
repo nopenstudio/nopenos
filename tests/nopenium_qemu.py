@@ -178,13 +178,21 @@ def verify_orbit(qmp, guest, out):
     await_condition(lambda: qmp.pixel(temporary, 940, 630) == bytes.fromhex("14161d"),
                     "frameless Notes content", guest, timeout=45)
     qmp.move(24, 28)
-    qmp.click()
+    field_edge = qmp.region(temporary, 188, 304, 170, 16)
+
+    def focus_notes():
+        if qmp.region(temporary, 188, 304, 170, 16) != field_edge:
+            return True
+        qmp.click()
+        return False
+
+    await_condition(focus_notes, "Notes field focus on KMS scanout", guest)
     for keys in (("shift", "apostrophe"), ("z",), ("m",), ("apostrophe",), ("r",), ("spc",),
                  ("i",), ("semicolon",), ("i",), ("k",)):
         qmp.key(*keys)
-    qmp.key("tab")
     status = qmp.region(temporary, 80, 550, 300, 65)
-    qmp.key("ret")
+    qmp.move(16, 108)
+    qmp.click()
     log("events=1 text=İzmir ışık")
     await_condition(lambda: qmp.region(temporary, 80, 550, 300, 65) != status,
                     "updated NopenScript status text on KMS scanout", guest)

@@ -280,19 +280,23 @@ with tempfile.TemporaryDirectory(dir=build) as tmp:
     run(["openssl", "x509", "-req", "-in", str(srv_csr), "-CA", str(ca_crt), "-CAkey", str(ca_key),
          "-CAcreateserial", "-out", str(srv_crt), "-days", "1", "-extfile", str(ext)])
 
-    tls_gw = FakeGatewayServer(use_tls=True, certfile=str(srv_crt), keyfile=str(srv_key))
-    tls_gw.start()
+    untrusted_gw = FakeGatewayServer(use_tls=True, certfile=str(srv_crt), keyfile=str(srv_key))
+    untrusted_gw.start()
     try:
-        # Without --net-ca, untrusted CA must be rejected!
+        # This handshake completes asynchronously on the fixture thread.
         _, stderr = run([
             str(runtime), "run",
-            "--net-allow", f"127.0.0.1:{tls_gw.port}",
-            str(bot_app), f"https://127.0.0.1:{tls_gw.port}/api/login", "Bot gizli-35",
+            "--net-allow", f"127.0.0.1:{untrusted_gw.port}",
+            str(bot_app), f"https://127.0.0.1:{untrusted_gw.port}/api/login", "Bot gizli-35",
         ], code=1)
         assert "app error" in stderr, stderr
         print("PASS HTTPS/WSS untrusted CA rejected by default")
-        tls_gw.events.clear()
+    finally:
+        untrusted_gw.stop()
 
+    tls_gw = FakeGatewayServer(use_tls=True, certfile=str(srv_crt), keyfile=str(srv_key))
+    tls_gw.start()
+    try:
         # With --net-ca, HTTPS POST + WSS Gateway succeeds end-to-end!
         stdout, _ = run([
             str(runtime), "run",

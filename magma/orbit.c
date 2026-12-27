@@ -8,7 +8,21 @@
 #include <signal.h>
 #include <stdio.h>
 #include <string.h>
+#include <sys/statvfs.h>
 #include <unistd.h>
+
+int magma_orbit_storage_read(const char *path, magma_orbit_storage *out)
+{
+    struct statvfs fs;
+    if (!path || !out || statvfs(path, &fs) < 0 || !fs.f_frsize ||
+        fs.f_blocks > UINT64_MAX / fs.f_frsize || fs.f_bfree > fs.f_blocks)
+        return 0;
+    *out = (magma_orbit_storage){
+        .used = (uint64_t)(fs.f_blocks - fs.f_bfree) * fs.f_frsize,
+        .total = (uint64_t)fs.f_blocks * fs.f_frsize
+    };
+    return 1;
+}
 
 static int number(const char *path)
 {

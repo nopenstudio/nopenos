@@ -175,9 +175,15 @@ def verify_orbit(qmp, guest, out):
     log("nopenium: KMS /dev/dri/card0 1024x768")
     log("nopenium: root console authorization ready")
     log("nopenium-orbit: uid=2100 Vulkan=")
-    await_condition(lambda: qmp.pixel(temporary, 101, 86) == bytes.fromhex("0b0c10"),
+    await_condition(lambda: qmp.pixel(temporary, 110, 89) == bytes.fromhex("14161d"),
                     "Ev scanout", guest)
     qmp.screenshot(out / "orbit-cockpit.png")
+    hud = (365, 51, 310, 22)
+    before = qmp.region(temporary, *hud)
+    qmp.key("f12")
+    drawn(*hud, before, "DevTools overlay")
+    qmp.screenshot(out / "orbit-devtools.png")
+    qmp.key("f12")
 
     qmp.key("f1")
     await_condition(lambda: qmp.pixel(temporary, 70, 38) != bytes.fromhex("0b0c10"),
@@ -222,12 +228,12 @@ def verify_orbit(qmp, guest, out):
     qmp.key("esc")
     await_condition(lambda: qmp.pixel(temporary, 70, 38) != bytes.fromhex("0b0c10"),
                     "returned to workspace", guest)
-    area = (524, 245, 360, 66)
+    area = (627, 135, 365, 44)
     before = qmp.region(temporary, *area)
     click(248, 725)
     drawn(*area, before, "Ev tasks after leaving Not Defteri")
-    click(510, 255)
-    await_condition(lambda: qmp.pixel(temporary, 502, 259) == bytes.fromhex("e51926"),
+    click(642, 154)
+    await_condition(lambda: qmp.pixel(temporary, 638, 152) == bytes.fromhex("e51926"),
                     "checked task synced in Ev", guest, timeout=45)
     qmp.screenshot(out / "orbit-home.png")
 

@@ -5,6 +5,8 @@
 #include "nopen_script_api1.h"
 #include "nopen_script_api2.h"
 #include "nopen_script_api35.h"
+#include "nopen_shell_api4.h"
+#include <unistd.h>
 
 #include <ctype.h>
 #include <inttypes.h>
@@ -195,7 +197,19 @@ int nopenos_run_app(const char *path, const nopenos_app_options *options)
 
     bool ok = ctx && npa2_configure_system(ctx, options->random) == NPA_OK &&
               npa_script_register(ctx, runtime) && npa2_script_register(ctx, runtime) &&
-              npa35_script_register(ctx, runtime);
+              npa35_script_register(ctx, runtime) && npa4_script_register(ctx, runtime);
+    if (ok && options->shell_grants) {
+        npa4_config shell = {
+            .grants = options->shell_grants, .root = options->fs_root,
+            .exec_allow = options->exec_allow, .exec_count = options->exec_allow_count,
+            .input_fd = STDIN_FILENO, .output_fd = STDOUT_FILENO
+        };
+        npa_status configured = npa4_configure(ctx, &shell);
+        if (configured != NPA_OK) {
+            fprintf(stderr, "nopenruntime: API 4 configuration error %d\n", configured);
+            ok = false;
+        }
+    }
     if (!ctx)
         fprintf(stderr, "nopenruntime: could not create API 1 context (host status %d)\n", host_status);
 
@@ -223,6 +237,12 @@ int nopenos_run_app(const char *path, const nopenos_app_options *options)
         ok = nopen_embed_allow_policy(runtime, "os", "save", 3);
     if (ok && options->net_allow_count > 0)
         ok = nopen_embed_allow_policy(runtime, "os", "ag", 3);
+    static const struct { unsigned grant; const char *path; } shell_policies[] = {
+        {NPA4_FS, "dosya.sistem"}, {NPA4_PROCESS, "süreç"}, {NPA4_TERMINAL, "uçbirim"}, {NPA4_ADMIN, "üs"}
+    };
+    for (size_t i = 0; ok && i < sizeof(shell_policies)/sizeof(*shell_policies); ++i)
+        if (options->shell_grants & shell_policies[i].grant)
+            ok = nopen_embed_allow_policy(runtime, "os", shell_policies[i].path, 3);
     for (size_t i = 0; ok && i < options->library_count; ++i)
         ok = nopen_embed_add_lib_file(runtime, options->libraries[i]);
     if (ok)

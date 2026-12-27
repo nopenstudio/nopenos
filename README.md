@@ -9,7 +9,7 @@
 - [NOS-ARCH-001 · Üç katmanlı NopenOS mimari sözleşmesi](docs/architecture/NOS-ARCH-001.md) — Linux-Zen → Magma → Kabuk; Runtime merkezli ve modüler sistem.
 - [NOS-ARCH-002 · Nopenium ve ortak cihaz mimarisi](docs/architecture/NOS-ARCH-002.md) — Yerel Nopen görüntü protokolü, donanım sabitleme, arıza izolasyonu, ortak API ve x86-64/ARM64 hedefleri.
 
-## NopenOS SDK Katmanları (16 Sağlayıcı · 224 Doğal Türkçe Fiil)
+## NopenOS SDK Katmanları (20 Sağlayıcı · 273 Doğal Türkçe Fiil)
 
 Tüm geliştiriciye görünen SDK fiilleri **boşluklu doğal Türkçe** ile adlandırılır (alt kattaki C11/NPM2 ABI sembolleri geriye dönük uyumluluk için korunur):
 
@@ -18,6 +18,7 @@ Tüm geliştiriciye görünen SDK fiilleri **boşluklu doğal Türkçe** ile adl
 | **API 1** ([`api/v1`](api/v1/README.md)) | 9 sağlayıcı · 110 fiil | `Sistem`, `Konsol`, `Dosya`, `Metin`, `Matematik`, `Zaman`, `Koleksiyon`, `JSON`, `Kodlama` |
 | **API 2A** ([`api/v2`](api/v2/README.md)) | +6 sağlayıcı · +80 fiil (190 toplam) | `Bayt`, `Sıkıştırma`, `Kripto`, `Desen`, `Günlük`, `Ölçüm`, `Depo` |
 | **API 3.5** ([`api/v35`](api/v35/README.md)) | +1 sağlayıcı (`os.ag`) · +34 fiil (**224 toplam**) | `Ağ` (`TLS Bağlan`, `UDP Aç`), `HTTP` (`İstek Oluştur`, `Başlık Ekle`, `Durum Kodu`, `Gönder`), `WebSocket` (`Bağlan`, `Metin Gönder`, `Ping Gönder`, `Bekle`, `Al`, `Kapat Kodu`) |
+| **API 4** ([`api/v4`](api/v4/README.md)) | +4 sağlayıcı · +49 fiil (**273 toplam**) | `Dizin`, `Dosya Sistemi`, `Süreç`, `Ortam`, `Uçbirim`, `Üs` |
 
 ### API 3.5 Güvenlik Sözleşmesi (`os:ag`)
 - Varsayılan politika **RED (`NPA_DENIED`)**: açık `--net-allow host:port` kuralı olmadan ağ bağlantısı kurulamaz.
@@ -57,6 +58,7 @@ make api1-sdk api2-sdk api35-sdk
 make api1-test api2-test api35-test
 make api1-e2e api2-e2e api35-e2e
 make test-runtime
+make api4 api4-test api4-sanitize api4-e2e
 ```
 
 Varsayılan NopenScript yolu `../NopenScript` olup `NOPEN_SCRIPT_DIR=/yol/NopenScript` ile değiştirilebilir.

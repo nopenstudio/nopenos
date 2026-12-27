@@ -40,6 +40,9 @@ struct nopen_api_ctx {
     size_t extension_bytes;
     void *net_state;
     void (*net_destroy)(nopen_api_ctx_t *, void *);
+    void *shell_state;
+    void (*shell_drop)(nopen_api_ctx_t *, void *);
+    _Atomic(void (*)(nopen_api_ctx_t *)) shell_wake;
 };
 
 bool npa_span_valid(npa_span s);

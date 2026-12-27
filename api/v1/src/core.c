@@ -237,6 +237,7 @@ nopen_api_ctx_t *npa_create(const npa_host *host, size_t argc, const char *const
     ctx->argc = argc;
     ctx->argv = argv;
     atomic_init(&ctx->cancel, false);
+    atomic_init(&ctx->shell_wake, NULL);
     for (size_t i = 0; i < 4; ++i) {
         seed += UINT64_C(0x9e3779b97f4a7c15);
         ctx->rng[i] = npa_mix(seed);
@@ -263,6 +264,8 @@ void npa_destroy(nopen_api_ctx_t *ctx)
         ctx->net_state = NULL;
         destroy(ctx, state);
     }
+    if (ctx->shell_drop)
+        ctx->shell_drop(ctx, ctx->shell_state);
     free(ctx->slots);
     free(ctx->output.data);
     free(ctx);
@@ -270,8 +273,12 @@ void npa_destroy(nopen_api_ctx_t *ctx)
 
 void npa_cancel(nopen_api_ctx_t *ctx)
 {
-    if (ctx)
+    if (ctx) {
         atomic_store_explicit(&ctx->cancel, true, memory_order_release);
+        void (*wake)(nopen_api_ctx_t *) = atomic_load_explicit(&ctx->shell_wake, memory_order_acquire);
+        if (wake)
+            wake(ctx);
+    }
 }
 
 bool npa_cancelled(const nopen_api_ctx_t *ctx)

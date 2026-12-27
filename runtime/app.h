@@ -13,6 +13,10 @@ typedef struct {
     const char *const *net_allow;
     size_t net_allow_count;
     const char *net_ca;
+    unsigned shell_grants;
+    const char *fs_root;
+    const char *const *exec_allow;
+    size_t exec_allow_count;
     const char *const *args;
     size_t arg_count;
 } nopenos_app_options;

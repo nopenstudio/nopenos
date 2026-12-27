@@ -1,36 +1,36 @@
-GirişAdresi: 0 >> Sistem'deki Argüman.
-BotAnahtarı: 1 >> Sistem'deki Argüman.
-AğOturumu: Ağ Yetkisi >> Ağ'daki Aç.
-İstek: AğOturumu, "POST", GirişAdresi >> HTTP'deki İstekOluştur.
-İstek, "Authorization", BotAnahtarı >> HTTP'deki BaşlıkEkle.
-İstek, "Content-Type", "application/json" >> HTTP'deki BaşlıkEkle.
-İstek, "User-Agent", "NopenBot/3.5" >> HTTP'deki BaşlıkEkle.
-İstek, "{\"bot\":\"nopen-bot\",\"surum\":35}" >> HTTP'deki GövdeAyarla.
+Giriş Adresi: 0 >> Sistem'deki Argüman.
+Bot Anahtarı: 1 >> Sistem'deki Argüman.
+Ağ Oturumu: Ağ Yetkisi >> Ağ'daki Aç.
+İstek: Ağ Oturumu, "POST", Giriş Adresi >> HTTP'deki İstek Oluştur.
+İstek, "Authorization", Bot Anahtarı >> HTTP'deki Başlık Ekle.
+İstek, "Content-Type", "application/json" >> HTTP'deki Başlık Ekle.
+İstek, "User-Agent", "NopenBot/3.5" >> HTTP'deki Başlık Ekle.
+İstek, "{\"bot\":\"nopen-bot\",\"sürüm\":35}" >> HTTP'deki Gövde Ayarla.
 Yanıt: İstek >> HTTP'deki Gönder.
-DurumKodu: Yanıt >> HTTP'deki DurumKodu.
-DurumKodu tut.
-KalanHak: Yanıt, "X-RateLimit-Remaining" >> HTTP'deki BaşlıkAl.
-KalanHak tut.
-GövdeMetni: Yanıt >> HTTP'deki Gövde.
-OturumVerisi: GövdeMetni >> JSON'daki Ayrıştır.
-GatewayAdresi: OturumVerisi, "gateway_url" >> JSON'daki Alan.
-OturumKimliği: OturumVerisi, "session_id" >> JSON'daki Alan.
-OturumKimliği tut.
-WS: AğOturumu, GatewayAdresi, "User-Agent: NopenBot/3.5", 5000 >> WebSocket'teki Bağlan.
-MerhabaOlayı: WS, 5000 >> WebSocket'teki Al.
-MerhabaJSON: MerhabaOlayı >> JSON'daki Ayrıştır.
-OpKodu: MerhabaJSON, "op" >> JSON'daki Alan.
-OpKodu tut.
-WS, "kalp-atisi" >> WebSocket'teki PingGönder.
-WS, "{\"op\":2,\"d\":{\"bot\":\"nopen-bot\"}}" >> WebSocket'teki MetinGönder.
-HazırOlayı: WS, 5000 >> WebSocket'teki Al.
-HazırJSON: HazırOlayı >> JSON'daki Ayrıştır.
-BotKullanıcısı: HazırJSON, "user" >> JSON'daki Alan.
-BotKullanıcısı tut.
-WS, 1000, "temiz-kapanis" >> WebSocket'teki Kapat.
-HazırJSON >> JSON'daki Kapat.
-MerhabaJSON >> JSON'daki Kapat.
-OturumVerisi >> JSON'daki Kapat.
+Durum Kodu: Yanıt >> HTTP'deki Durum Kodu.
+Durum Kodu tut.
+Kalan Hak: Yanıt, "X-RateLimit-Remaining" >> HTTP'deki Başlık Al.
+Kalan Hak tut.
+Gövde Metni: Yanıt >> HTTP'deki Gövde.
+Oturum Verisi: Gövde Metni >> JSON'daki Ayrıştır.
+Geçit Adresi: Oturum Verisi, "gateway_url" >> JSON'daki Alan. // @wire
+Oturum Kimliği: Oturum Verisi, "session_id" >> JSON'daki Alan. // @wire
+Oturum Kimliği tut.
+WS: Ağ Oturumu, Geçit Adresi, "User-Agent: NopenBot/3.5", 5000 >> WebSocket'teki Bağlan.
+Merhaba Olayı: WS, 5000 >> WebSocket'teki Al.
+Merhaba Belgesi: Merhaba Olayı >> JSON'daki Ayrıştır.
+İşlem Kodu: Merhaba Belgesi, "op" >> JSON'daki Alan.
+İşlem Kodu tut.
+WS, "kalp-atışı" >> WebSocket'teki Ping Gönder.
+WS, "{\"op\":2,\"d\":{\"bot\":\"nopen-bot\"}}" >> WebSocket'teki Metin Gönder.
+Hazır Olayı: WS, 5000 >> WebSocket'teki Al.
+Hazır Belgesi: Hazır Olayı >> JSON'daki Ayrıştır.
+Bot Kullanıcısı: Hazır Belgesi, "user" >> JSON'daki Alan.
+Bot Kullanıcısı tut.
+WS, 1000, "temiz-kapanış" >> WebSocket'teki Kapat.
+Hazır Belgesi >> JSON'daki Kapat.
+Merhaba Belgesi >> JSON'daki Kapat.
+Oturum Verisi >> JSON'daki Kapat.
 Yanıt >> HTTP'deki Kapat.
 İstek >> HTTP'deki Kapat.
-AğOturumu >> Ağ'daki Kapat.
+Ağ Oturumu >> Ağ'daki Kapat.

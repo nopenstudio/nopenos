@@ -41,9 +41,9 @@ with tempfile.TemporaryDirectory(dir=build) as tmp:
     save.mkdir()
     crypto = work / "kripto-depo.app"
     run([dotnet, compiler, "compile", root / "examples/kripto-depo.ns", "-o", crypto,
-         *options(["Sistem.ApiUyumluluğu", "Kripto.Aç", "Kripto.RastgeleBayt", "Kripto.Şifrele",
-                   "Kripto.Çöz", "Kripto.SabitZamanEşit", "Bayt.Metinden", "Bayt.Metne", "Depo.Aç",
-                   "Depo.Koy", "Depo.TopluKaydet", "Depo.Kapat", "Depo.Al", "JSON.Ayrıştır", "JSON.Alan"],
+         *options(["Sistem.Api Uyumluluğu", "Kripto.Aç", "Kripto.Rastgele Bayt", "Kripto.Şifrele",
+                   "Kripto.Çöz", "Kripto.Sabit Zaman Eşit", "Bayt.Metinden", "Bayt.Metne", "Depo.Aç",
+                   "Depo.Koy", "Depo.Toplu Kaydet", "Depo.Kapat", "Depo.Al", "JSON.Ayrıştır", "JSON.Alan"],
                   [("Rastgele Yetkisi", "kripto"), ("Kayıt Yetkisi", "save")])])
     output, _ = run([runtime, "run", "--save", save, "--random", crypto])
     assert "NopenOS API 2A (API 1 compatible)" in output
@@ -58,9 +58,9 @@ with tempfile.TemporaryDirectory(dir=build) as tmp:
 
     archive = work / "arsiv-desen.app"
     run([dotnet, compiler, "compile", root / "examples/arsiv-desen.ns", "-o", archive,
-         *options(["Ölçüm.KronometreBaşlat", "Ölçüm.GeçenMikrosaniye", "Bayt.Metinden", "Bayt.Metne",
-                   "Sıkıştırma.GzipSıkıştır", "Sıkıştırma.GzipAç", "Sıkıştırma.ZipOluştur",
-                   "Sıkıştırma.ZipEkle", "Sıkıştırma.ZipYaz", "Sıkıştırma.ZipAç", "Sıkıştırma.ZipOku",
+         *options(["Ölçüm.Kronometre Başlat", "Ölçüm.Geçen Mikrosaniye", "Bayt.Metinden", "Bayt.Metne",
+                   "Sıkıştırma.Gzip Sıkıştır", "Sıkıştırma.Gzip Aç", "Sıkıştırma.Zip Oluştur",
+                   "Sıkıştırma.Zip Ekle", "Sıkıştırma.Zip Yaz", "Sıkıştırma.Zip Aç", "Sıkıştırma.Zip Oku",
                    "Desen.Derle", "Desen.Değiştir"])])
     output, _ = run([runtime, "run", archive])
     assert "sonuç=geçti" in output and re.search(r"= \d+\n$", output), output

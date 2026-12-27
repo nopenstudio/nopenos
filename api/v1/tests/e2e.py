@@ -61,9 +61,9 @@ with tempfile.TemporaryDirectory(dir=build) as name:
     (assets / "renkler.json").write_text('{"ad":"ışık"}', encoding="utf-8")
     json_app = bind_example(
         folder, "json-sozluk",
-        ["Dosya.VarlıklarıAç", "Dosya.VarlıkOku", "JSON.Ayrıştır", "JSON.Alan", "JSON.Kapat", "JSON.Üret",
+        ["Dosya.Varlıkları Aç", "Dosya.Varlık Oku", "JSON.Ayrıştır", "JSON.Alan", "JSON.Kapat", "JSON.Üret",
          "Koleksiyon.Sözlük.Oluştur", "Koleksiyon.Sözlük.Koy", "Koleksiyon.Sözlük.Al",
-         "Koleksiyon.Kapat", "Metin.BüyükHarf"],
+         "Koleksiyon.Kapat", "Metin.Büyük Harf"],
         policies=[("Varlık Yetkisi", "assets")],
     )
     stdout, _ = run([runtime, "run", "--assets", assets, json_app])
@@ -78,7 +78,7 @@ with tempfile.TemporaryDirectory(dir=build) as name:
                  ["--module", "ozet", "--export", "Özetle"])
     hash_app = bind_example(
         folder, "ozet-kaydet",
-        ["Dosya.KayıtlarıAç", "Dosya.Kaydet", "Dosya.Oku", "Dosya.Kapat", "Kodlama.SHA256"],
+        ["Dosya.Kayıtları Aç", "Dosya.Kaydet", "Dosya.Oku", "Dosya.Kapat", "Kodlama.SHA256"],
         ["--reference", nbl, "--import", "Özetle", "ozet", "özetle"],
         [("Kayıt Yetkisi", "save")],
     )
@@ -91,8 +91,8 @@ with tempfile.TemporaryDirectory(dir=build) as name:
 
     core = bind_example(
         folder, "cekirdek", ["Sistem.Sürüm", "Metin.Uzunluk", "Matematik.Karekök",
-                             "Zaman.Bekle", "Kodlama.HexKodla", "Konsol.Aç",
-                             "Konsol.SayıYazdır", "Konsol.Kapat"],
+                             "Zaman.Bekle", "Kodlama.Hex Kodla", "Konsol.Aç",
+                             "Konsol.Sayı Yazdır", "Konsol.Kapat"],
         policies=[("Konsol Yetkisi", "konsol")],
     )
     stdout, _ = run([runtime, "run", "--console", core])
@@ -112,9 +112,9 @@ with tempfile.TemporaryDirectory(dir=build) as name:
     run([dotnet, compiler, "validate", source, *compile_options(aliases, ())])
     print(f"SDK catalog PASS providers={len(modules)} verbs={len(aliases)}")
 
-    source.write_text("Kayıt Yetkisi >> Dosya'daki VarlıklarıAç.\n", encoding="utf-8")
+    source.write_text("Kayıt Yetkisi >> Dosya'daki Varlıkları Aç.\n", encoding="utf-8")
     denied = folder / "wrong-capability.app"
-    compile_from(source, denied, ["Dosya.VarlıklarıAç"],
+    compile_from(source, denied, ["Dosya.Varlıkları Aç"],
                  policies=[("Kayıt Yetkisi", "save")])
     _, stderr = run([runtime, "run", "--assets", assets, "--save", saves, denied], expected=1)
     assert "app error 6" in stderr, stderr

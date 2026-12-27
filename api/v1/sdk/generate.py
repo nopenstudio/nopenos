@@ -17,7 +17,7 @@ def read_modules(source=SOURCE):
         if not line or line.startswith("#"):
             continue
         provider, alias, operation, args, result = line.split("|")
-        canonical = unicodedata.normalize("NFC", alias.replace(".", "")).translate(
+        canonical = unicodedata.normalize("NFC", alias.replace(".", "").replace(" ", "")).translate(
             str.maketrans({"I": "ı", "İ": "i"})).lower()
         modules[provider].append(dict(alias=alias, symbol=canonical, operation=operation,
                                       arguments=args, result=result))

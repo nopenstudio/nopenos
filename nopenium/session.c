@@ -75,9 +75,10 @@ static void configure(struct npi_session *session, int index)
         npi_disconnect(session, index);
         return;
     }
-    send_event(session, index, (struct npi_message){
-        .op = NPI_CONFIGURE, .a = client->width, .b = client->height, .c = client->dpi
-    });
+    struct npi_message config = {.op = NPI_CONFIGURE, .a = client->width, .b = client->height, .c = client->dpi};
+    if (session->orbit && index == NPI_SHELL)
+        memcpy(config.text, "damage-v1", sizeof("damage-v1"));
+    send_event(session, index, config);
     session->dirty = true;
 }
 
@@ -140,10 +141,11 @@ void npi_client_message(struct npi_session *session, int index)
             focus(session, NPI_SHELL);
         return;
     }
-    bool valid = !message.a && !message.b && !message.c;
+    bool delta = message.op == NPI_FRAME_DAMAGE;
+    bool valid = !message.c && (delta ? (session->orbit && index == NPI_SHELL) : !message.a && !message.b);
     for (size_t i = 0; i < sizeof(message.text); ++i)
         valid &= message.text[i] == '\0';
-    valid &= (message.op == NPI_FRAME) == (fd >= 0);
+    valid &= (message.op == NPI_FRAME || delta) == (fd >= 0);
     if (valid) switch (message.op) {
     case NPI_CREATE:
         valid = !message.id && !message.serial && !client->id &&
@@ -156,14 +158,26 @@ void npi_client_message(struct npi_session *session, int index)
         }
         break;
     case NPI_FRAME:
+    case NPI_FRAME_DAMAGE: {
         if (message.id && message.id == client->retired && message.serial &&
             message.serial <= client->retired_serial)
             break;
         valid = client->id && message.id == client->id && message.serial && message.serial <= client->serial;
         if (valid && message.serial == client->serial) {
-            valid = accept_frame(client, fd);
-            if (valid)
+            struct npi_damage rect = {0, 0, client->width, client->height};
+            if (delta) {
+                rect = (struct npi_damage){message.a & 65535u, message.a >> 16,
+                                           message.b & 65535u, message.b >> 16};
+            }
+            bool initialized = client->pixels != NULL;
+            valid = rect.width && rect.height && rect.x + rect.width <= client->width &&
+                    rect.y + rect.height <= client->height && accept_frame(client, fd);
+            if (valid) {
+                if (delta && !initialized)
+                    rect = (struct npi_damage){0,0,client->width,client->height};
+                session->damage = npi_damage_join(session->damage, rect);
                 session->dirty = true;
+            }
         }
         /* A queued frame can arrive after a compositor CONFIGURE. Discard it and
          * acknowledge that serial without accepting the buffer for the new size. */
@@ -172,6 +186,7 @@ void npi_client_message(struct npi_session *session, int index)
         else if (valid)
             send_event(session, index, (struct npi_message){.op = NPI_FRAME_DONE, .a = message.serial});
         break;
+    }
     case NPI_CLOSE:
         valid = message.id && message.id == client->id && message.serial && message.serial <= client->serial;
         if (valid)

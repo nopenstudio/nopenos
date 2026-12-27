@@ -110,3 +110,19 @@ int npi_frame_file(const void *pixels, uint32_t width, uint32_t height)
     }
     return file;
 }
+
+struct npi_damage npi_damage_join(struct npi_damage a, struct npi_damage b)
+{
+    if (!a.width || !a.height)
+        return b;
+    if (!b.width || !b.height)
+        return a;
+    uint32_t x2 = a.x + a.width, y2 = a.y + a.height;
+    if (b.x + b.width > x2) x2 = b.x + b.width;
+    if (b.y + b.height > y2) y2 = b.y + b.height;
+    if (b.x < a.x) a.x = b.x;
+    if (b.y < a.y) a.y = b.y;
+    a.width = x2 - a.x;
+    a.height = y2 - a.y;
+    return a;
+}

@@ -105,13 +105,15 @@ void magma_orbit_sample(magma_orbit_sampler *state,magma_orbit_telemetry *out)
     FILE *memory=fopen("/proc/meminfo","r");
     if (memory) {
         char name[32], line[128];
-        unsigned long total=0, available=0, kib;
+        unsigned long total=0, available=0, cached=0, kib;
         while (fgets(line,sizeof(line),memory)) {
             if (sscanf(line,"%31s %lu",name,&kib)!=2) continue;
             if (!strcmp(name,"MemTotal:")) total=kib;
             if (!strcmp(name,"MemAvailable:")) available=kib;
+            if (!strcmp(name,"Cached:")) cached=kib;
         }
         out->ram_total_mib=(uint32_t)(total/1024);
+        out->ram_cached_mib=(uint32_t)(cached/1024);
         out->ram_used_mib=available<=total?(uint32_t)((total-available)/1024):0;
         fclose(memory);
     }

@@ -177,16 +177,16 @@ def verify_orbit(qmp, guest, out):
     qmp.click()
     await_condition(lambda: qmp.pixel(temporary, 940, 630) == bytes.fromhex("14161d"),
                     "frameless Notes content", guest, timeout=45)
+    log("fullscreen Notlar ready")
     qmp.move(24, 28)
-    field_edge = qmp.region(temporary, 188, 304, 170, 16)
 
     def focus_notes():
-        if qmp.region(temporary, 188, 304, 170, 16) != field_edge:
+        if "Notlar input focused" in serial.read_text(errors="replace"):
             return True
         qmp.click()
         return False
 
-    await_condition(focus_notes, "Notes field focus on KMS scanout", guest)
+    await_condition(focus_notes, "Notes field focus", guest)
     for keys in (("shift", "apostrophe"), ("z",), ("m",), ("apostrophe",), ("r",), ("spc",),
                  ("i",), ("semicolon",), ("i",), ("k",)):
         qmp.key(*keys)

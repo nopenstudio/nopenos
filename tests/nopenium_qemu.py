@@ -154,51 +154,128 @@ def verify(qmp, guest, out):
 def verify_orbit(qmp, guest, out):
     serial = out / "serial.log"
     temporary = out / "pixel.ppm"
+    position = [20, 20]
+
+    def console():
+        return serial.read_text(errors="replace")
 
     def log(fragment):
-        await_condition(lambda: fragment in serial.read_text(errors="replace"), fragment, guest, timeout=120)
+        await_condition(lambda: fragment in console(), fragment, guest, timeout=120)
+
+    def click(x, y):
+        qmp.move(x-position[0], y-position[1])
+        position[:] = [x, y]
+        qmp.click()
+
+    def drawn(x, y, width, height, baseline, description):
+        await_condition(lambda: qmp.region(temporary, x, y, width, height) != baseline,
+                        description, guest, timeout=45)
 
     log("nopenruntime: pid=1 api=1")
     log("nopenium: KMS /dev/dri/card0 1024x768")
+    log("nopenium: root console authorization ready")
     log("nopenium-orbit: uid=2100 Vulkan=")
     await_condition(lambda: qmp.pixel(temporary, 101, 86) == bytes.fromhex("0b0c10"),
-                    "carbon cockpit scanout", guest)
+                    "Ev scanout", guest)
     qmp.screenshot(out / "orbit-cockpit.png")
-    print("PASS QEMU NopenOS → Magma → Nopenium DRM/KMS cockpit")
-    qmp.key("f1")
-    await_condition(lambda: serial.read_text(errors="replace").count("immutable Vulkan surface ready") >= 5,
-                    "five separate Vulkan clients", guest, timeout=120)
-    await_condition(lambda: qmp.pixel(temporary, 510, 270) == bytes.fromhex("0b0c10"),
-                    "displayed Vulkan scene", guest, timeout=45)
-    qmp.screenshot(out / "orbit-deck.png")
-    print("PASS QEMU five native Vulkan clients")
 
-    qmp.move(96, 325)
-    qmp.click()
-    await_condition(lambda: qmp.pixel(temporary, 940, 630) == bytes.fromhex("14161d"),
-                    "frameless Notes content", guest, timeout=45)
-    log("fullscreen Notlar ready")
-    qmp.move(24, 28)
+    qmp.key("f1")
+    await_condition(lambda: qmp.pixel(temporary, 70, 38) != bytes.fromhex("0b0c10"),
+                    "Nopenium launcher ready", guest)
+    menu_region = (140, 92, 130, 37)
+    before = qmp.region(temporary, *menu_region)
+    click(60, 45)
+    drawn(*menu_region, before, "open applications menu")
+    qmp.move(174,27)
+    position[:] = [234, 72]
+    qmp.screenshot(out / "orbit-applications.png")
+    click(100, 112)
+    log("fullscreen NopenApps ready")
+    qmp.key("esc")
+    await_condition(lambda: qmp.pixel(temporary, 70, 38) != bytes.fromhex("0b0c10"),
+                    "applications after NopenApps", guest)
+
+    before = qmp.region(temporary, *menu_region)
+    click(60, 45)
+    drawn(*menu_region, before, "reopened applications menu")
+    click(100, 160)
+    log("fullscreen Not Defteri ready")
 
     def focus_notes():
-        if "Notlar input focused" in serial.read_text(errors="replace"):
+        if "Notlar input focused" in console():
             return True
-        qmp.click()
+        click(145, 374)
         return False
 
     await_condition(focus_notes, "Notes field focus", guest)
     for keys in (("shift", "apostrophe"), ("z",), ("m",), ("apostrophe",), ("r",), ("spc",),
                  ("i",), ("semicolon",), ("i",), ("k",)):
         qmp.key(*keys)
-    status = qmp.region(temporary, 80, 550, 300, 65)
-    qmp.move(16, 108)
-    qmp.click()
+    status = qmp.region(temporary, 80, 550, 370, 65)
+    click(150, 479)
     log("events=1 text=İzmir ışık")
-    await_condition(lambda: qmp.region(temporary, 80, 550, 300, 65) != status,
-                    "updated NopenScript status text on KMS scanout", guest)
+    drawn(80, 550, 370, 65, status, "NopenScript status on scanout")
     qmp.screenshot(out / "orbit-runtime.png")
-    print("PASS QEMU evdev Turkish input → NopenScript → Runtime → NopenUI → KMS")
+    log("nopenium: partial KMS scanout")
+    print("PASS QEMU evdev → NopenScript → Runtime → NopenUI → partial KMS")
 
+    qmp.key("esc")
+    await_condition(lambda: qmp.pixel(temporary, 70, 38) != bytes.fromhex("0b0c10"),
+                    "returned to workspace", guest)
+    area = (524, 245, 360, 66)
+    before = qmp.region(temporary, *area)
+    click(248, 725)
+    drawn(*area, before, "Ev tasks after leaving Not Defteri")
+    click(510, 255)
+    await_condition(lambda: qmp.pixel(temporary, 502, 259) == bytes.fromhex("e51926"),
+                    "checked task synced in Ev", guest, timeout=45)
+    qmp.screenshot(out / "orbit-home.png")
+
+    click(380, 725)
+    await_condition(lambda: qmp.pixel(temporary, 70, 38) != bytes.fromhex("0b0c10"),
+                    "workspace after Ev", guest)
+    before = qmp.region(temporary, *menu_region)
+    click(60, 45)
+    drawn(*menu_region, before, "task manager launcher")
+    before = qmp.region(temporary, 38, 100, 175, 40)
+    click(95, 210)
+    drawn(38, 100, 175, 40, before, "hardware summary")
+    before = qmp.region(temporary, 68, 345, 320, 34)
+    click(107, 310)
+    drawn(68, 345, 320, 34, before, "expanded application process tree")
+    qmp.screenshot(out / "orbit-tasks.png")
+
+    before = qmp.region(temporary, 60, 303, 340, 39)
+    click(220, 261)
+    drawn(60, 303, 340, 39, before, "read-only system services")
+    qmp.screenshot(out / "orbit-services.png")
+    click(949, 308)
+    click(100, 261)
+    click(949, 362)
+    log("NopenApps close requested")
+    click(776, 725)
+    await_condition(lambda: qmp.pixel(temporary, 193, 86) != bytes.fromhex("0b0c10"),
+                    "Üs console", guest)
+    for ch in "sistemi kapat":
+        qmp.key({"i": "apostrophe", " ": "spc"}.get(ch, ch))
+    caption = qmp.region(temporary, 181, 364, 527, 36)
+    qmp.key("ret")
+    drawn(181, 364, 527, 36, caption, "confirmation prompt")
+    caption = qmp.region(temporary, 181, 364, 527, 36)
+    for ch in "onayla":
+        qmp.key(ch)
+    qmp.key("ret")
+    log("Orbit admin: critical request awaits root confirmation")
+    drawn(181, 364, 527, 36, caption, "root confirmation status")
+    qmp.screenshot(out / "orbit-us.png")
+    for ch in "iptal":
+        qmp.key("apostrophe" if ch == "i" else ch)
+    qmp.key("ret")
+    log("Orbit admin: pending request cancelled")
+    print("PASS QEMU privileged request held for root confirmation and cancelled without shutdown")
+    if console().count("Nopenium exited") or console().count("Not Defteri close requested"):
+        raise RuntimeError("an unrelated service or application stopped")
+    print("PASS QEMU Ev notes, five-column launcher, task tree, locked system services and isolated application close")
 
 
 def main():

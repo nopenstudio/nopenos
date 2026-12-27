@@ -12,7 +12,7 @@ typedef struct {
 } magma_orbit_sampler;
 typedef struct {
     int cpu, gpu, temperature, network;
-    uint32_t ram_used_mib, ram_total_mib, cores;
+    uint32_t ram_used_mib, ram_total_mib, ram_cached_mib, cores;
     int load[MAGMA_ORBIT_CORES];
 } magma_orbit_telemetry;
 

@@ -9,7 +9,7 @@
 #define NPI_MAX_H 1200u
 
 enum npi_opcode {
-    NPI_CREATE = 1, NPI_FRAME, NPI_CLOSE, NPI_LAUNCH,
+    NPI_CREATE = 1, NPI_FRAME, NPI_CLOSE, NPI_LAUNCH, NPI_FRAME_DAMAGE,
     NPI_CONFIGURE = 16, NPI_FRAME_DONE, NPI_CLOSED, NPI_ACTIVATE,
     NPI_FOCUS, NPI_POINTER, NPI_KEY, NPI_TEXT, NPI_WHEEL
 };
@@ -28,6 +28,13 @@ struct npi_message {
     uint32_t op, id, serial, a, b, c;
     char text[32];
 };
+
+/* NPI_FRAME_DAMAGE accompanies a full sealed buffer. In a and b, low/high
+ * 16 bits represent x/y and width/height. c is reserved. A CONFIGURE with
+ * the text damage-v1 advertises support. Bounds describe changes relative
+ * to the previous acknowledged frame. */
+struct npi_damage { uint32_t x, y, width, height; };
+struct npi_damage npi_damage_join(struct npi_damage, struct npi_damage);
 
 int npi_send(int socket, const struct npi_message *, int fd);
 int npi_receive(int socket, struct npi_message *, int *fd);

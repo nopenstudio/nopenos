@@ -3,11 +3,13 @@
 #include "nopenos/nopenium.h"
 #include <stdbool.h>
 #include <stddef.h>
+#include <sys/types.h>
 
 enum { NPI_SHELL, NPI_APP, NPI_CLIENTS };
 
 struct npi_client {
     int socket;
+    pid_t pid;
     uint32_t id, serial, retired, retired_serial, x, y, width, height, dpi;
     bool invited;
     const uint32_t *pixels;
@@ -17,6 +19,7 @@ struct npi_client {
 struct npi_session {
     struct npi_client clients[NPI_CLIENTS];
     uint32_t width, height, next_id, orbit_frame;
+    struct npi_damage damage;
     int focus, capture;
     bool dirty, compact, orbit;
 };

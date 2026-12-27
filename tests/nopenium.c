@@ -162,10 +162,27 @@ int main(void)
     CHECK(s.orbit_frame == orbit.serial && poll(&acknowledgement,1,0) == 0);
     npi_orbit_presented(&s, orbit.serial);
     CHECK(expect(shell,NPI_FRAME_DONE).a == orbit.serial);
+    s.damage = (struct npi_damage){0};
+    buffer = make_frame(orbit);
+    request(&s,NPI_SHELL,shell,(struct npi_message){.op=NPI_FRAME_DAMAGE,.id=orbit.id,.serial=orbit.serial,
+            .a=41u|(27u<<16),.b=69u|(18u<<16)},buffer);
+    close(buffer);
+    CHECK(s.damage.x == 41 && s.damage.y == 27 && s.damage.width == 69 && s.damage.height == 18);
+    CHECK(poll(&acknowledgement,1,0)==0);
+    npi_orbit_presented(&s,orbit.serial);
+    expect(shell,NPI_FRAME_DONE);
+    struct npi_damage repaired=npi_damage_join(s.damage,(struct npi_damage){21,41,46,25});
+    CHECK(repaired.x==21 && repaired.y==27 && repaired.width==89 && repaired.height==39);
     npi_scroll_input(&s,-1);
     CHECK((int32_t)expect(shell,NPI_WHEEL).a == -1);
     npi_pointer(&s,44,12,NPI_MIDDLE);
     CHECK(expect(shell,NPI_POINTER).c == NPI_MIDDLE);
+    buffer = make_frame(orbit);
+    request(&s,NPI_SHELL,shell,(struct npi_message){.op=NPI_FRAME_DAMAGE,.id=orbit.id,.serial=orbit.serial,
+            .a=orbit.a-1,.b=2u|(1u<<16)},buffer);
+    close(buffer);
+    CHECK(s.clients[NPI_SHELL].socket==-1);
+    puts("PASS Orbit damage protocol: bounds rejection, previous-buffer union and delayed ack");
     npi_disconnect(&s,NPI_SHELL);
     close(shell);
     puts("PASS Orbit protocol: page-flip acknowledgement, seat wheel and middle click");

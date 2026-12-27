@@ -45,8 +45,8 @@ $(BUILD_DIR)/system.o: magma/system.c $(API_HEADER) Makefile | $(BUILD_DIR)
 $(API): $(BUILD_DIR)/system.o
 	$(AR) rcs "$@" "$<"
 
-$(BUILD_DIR)/nopenctl: tools/nopenctl.c $(API) $(API_HEADER) Makefile
-	$(CC) $(CPPFLAGS) -Iinclude $(CFLAGS) $(WARNINGS) $(LDFLAGS) -static $< $(API) -o "$@"
+$(BUILD_DIR)/nopenctl: tools/nopenctl.c $(API) $(API_HEADER) $(BUILD_DIR)/orbit-admin.o Makefile
+	$(CC) $(CPPFLAGS) -Iinclude $(CFLAGS) $(WARNINGS) $(LDFLAGS) -static $< $(API) $(BUILD_DIR)/orbit-admin.o -o "$@"
 
 ifeq ($(wildcard $(NOPEN_RUNTIME)/include/nopen_native_context.h),)
 .PHONY: $(BUILD_DIR)/nopenruntime
@@ -180,12 +180,12 @@ nopenium: nopenium-client $(BUILD_DIR)/nopenium-server
 $(BUILD_DIR)/npi-protocol.o: nopenium/protocol.c include/nopenos/nopenium.h | $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) -D_GNU_SOURCE -Iinclude $(WARNINGS) $(CFLAGS) -c $< -o "$@"
 
-$(BUILD_DIR)/libnopenium.a: $(BUILD_DIR)/npi-protocol.o $(BUILD_DIR)/magma-orbit.o
+$(BUILD_DIR)/libnopenium.a: $(BUILD_DIR)/npi-protocol.o $(BUILD_DIR)/magma-orbit.o $(BUILD_DIR)/orbit-admin.o
 	$(AR) rcs "$@" $^
 
-$(BUILD_DIR)/nopenium-server: nopenium/server.c nopenium/kms.c nopenium/kms.h $(NPI_SOURCES) $(NPI_HEADERS) | $(BUILD_DIR)
+$(BUILD_DIR)/nopenium-server: nopenium/server.c nopenium/kms.c nopenium/kms.h $(NPI_SOURCES) $(NPI_HEADERS) $(BUILD_DIR)/orbit-admin.o | $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) -D_GNU_SOURCE -Iinclude $(NPI_CFLAGS) $(WARNINGS) $(CFLAGS) $(LDFLAGS) \
-		nopenium/server.c nopenium/kms.c $(NPI_SOURCES) $(NPI_LIBS) -o "$@"
+		nopenium/server.c nopenium/kms.c $(NPI_SOURCES) $(BUILD_DIR)/orbit-admin.o $(NPI_LIBS) -o "$@"
 
 $(BUILD_DIR)/test-nopenium: tests/nopenium.c $(NPI_SOURCES) $(NPI_HEADERS) | $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) -D_GNU_SOURCE -Iinclude -Inopenium $(WARNINGS) $(CFLAGS) $(LDFLAGS) \
@@ -202,3 +202,6 @@ nopenium-image: all
 
 $(BUILD_DIR)/magma-orbit.o: magma/orbit.c include/nopenos/orbit.h | $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) -D_GNU_SOURCE -Iinclude $(WARNINGS) $(CFLAGS) -c $< -o "$@"
+
+$(BUILD_DIR)/orbit-admin.o: magma/orbit_admin.c include/nopenos/orbit_admin.h | $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) -Iinclude $(WARNINGS) $(CFLAGS) -c $< -o "$@"

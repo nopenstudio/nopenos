@@ -1,4 +1,5 @@
 #include "kms.h"
+#include "nopenos/orbit_admin.h"
 #include "session.h"
 
 #include <errno.h>
@@ -279,20 +280,41 @@ static bool spawn_client(struct npi_client *client, int index, const char *binar
         return false;
     }
     client->socket = sockets[0];
+    client->pid = pid;
     return true;
 }
 
 static int run(struct npi_kms *kms, struct seat *seat, struct npi_session *session)
 {
     uint32_t presented = 0;
+    bool partial_reported = false;
     while (!stopped) {
         const bool painting = session->dirty && !kms->pending;
         if (painting) {
             struct npi_scanout *buffer = &kms->buffers[kms->front ^ 1u];
-            npi_paint(session, buffer->pixels, buffer->pitch / 4, seat->x, seat->y);
-            if (npi_kms_present(kms) < 0) {
+            struct npi_damage damage = session->damage;
+            const struct npi_client *shell = &session->clients[NPI_SHELL];
+            if (session->orbit && shell->pixels && damage.width && damage.height) {
+                struct npi_damage repair = buffer->rendered ? npi_damage_join(damage, kms->last_damage)
+                    : (struct npi_damage){0, 0, session->width, session->height};
+                for (uint32_t row = repair.y; row < repair.y + repair.height; ++row)
+                    memcpy((char *)buffer->pixels + (size_t)row * buffer->pitch + 4u * repair.x,
+                           shell->pixels + (size_t)row * session->width + repair.x, 4u * repair.width);
+            } else {
+                npi_paint(session, buffer->pixels, buffer->pitch / 4, seat->x, seat->y);
+                damage = (struct npi_damage){0, 0, session->width, session->height};
+            }
+            buffer->rendered = true;
+            kms->last_damage = damage;
+            session->damage = (struct npi_damage){0};
+            if (npi_kms_present(kms, session->orbit ? damage : (struct npi_damage){0}) < 0) {
                 perror("nopenium: DRM page flip");
                 return 1;
+            }
+            if (session->orbit && !partial_reported && (damage.width < session->width || damage.height < session->height)) {
+                fprintf(stderr,"nopenium: partial KMS scanout %ux%u FB_DAMAGE_CLIPS=%s\n",
+                        damage.width,damage.height,kms->plane?"on":"fallback");
+                partial_reported = true;
             }
             presented = session->orbit_frame;
             session->orbit_frame = 0;
@@ -344,6 +366,20 @@ static int run(struct npi_kms *kms, struct seat *seat, struct npi_session *sessi
     return 0;
 }
 
+static bool start_seat(struct npi_session *session,const char *shell)
+{
+    if (!spawn_client(&session->clients[NPI_SHELL],NPI_SHELL,shell))
+        return false;
+    if (session->orbit) {
+        if (orbit_admin_start(session->clients[NPI_SHELL].pid)<0)
+            fputs("nopenium: root console authorization unavailable\n",stderr);
+        else
+            fputs("nopenium: root console authorization ready\n",stderr);
+        return true;
+    }
+    return spawn_client(&session->clients[NPI_APP],NPI_APP,CLIENT_PATH);
+}
+
 int main(int argc, char **argv)
 {
     struct npi_kms kms = {.fd = -1};
@@ -358,8 +394,7 @@ int main(int argc, char **argv)
     const char *shell = session.orbit ? "/bin/nopenium-orbit" : CLIENT_PATH;
     int status = 1;
     if (npi_kms_open(&kms) == 0 && open_seat(&seat, layout) &&
-        spawn_client(&session.clients[NPI_SHELL], NPI_SHELL, shell) &&
-        (session.orbit || spawn_client(&session.clients[NPI_APP], NPI_APP, CLIENT_PATH)) && drop_uid(2199)) {
+        start_seat(&session,shell) && drop_uid(2199)) {
         session.width = kms.mode.hdisplay;
         session.height = kms.mode.vdisplay;
         fprintf(stderr, "nopenium: broker uid=%u, protocol=%u\n", (unsigned)geteuid(), NPI_VERSION);

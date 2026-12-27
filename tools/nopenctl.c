@@ -1,4 +1,8 @@
 #include "nopenos/system.h"
+#include "nopenos/orbit_admin.h"
+
+#include <errno.h>
+#include <unistd.h>
 
 #include <inttypes.h>
 #include <stdio.h>
@@ -60,6 +64,25 @@ int main(int argc, char **argv)
         }
     }
 
-    fputs("usage: nopenctl info | nopenctl devices {block|net|input}\n", stderr);
+    if (argc>=3 && !strcmp(argv[1],"us") && geteuid()==0) {
+        orbit_admin_request request={.op=ORBIT_ADMIN_STATUS};
+        if (argc==4 && !strcmp(argv[2],"onay")) {
+            char *end;
+            errno=0;
+            unsigned long ticket=strtoul(argv[3],&end,10);
+            if (errno || end==argv[3] || *end || ticket<1 || ticket>UINT32_MAX)
+                return show_result(-EINVAL);
+            request.op=ORBIT_ADMIN_APPROVE;
+            request.ticket=(uint32_t)ticket;
+        } else if (argc!=3 || strcmp(argv[2],"durum"))
+            return show_result(-EINVAL);
+        orbit_admin_reply reply={0};
+        int result=orbit_admin_call(request,&reply);
+        if (!result && request.op==ORBIT_ADMIN_STATUS)
+            printf("istek=%" PRIu32 " işlem=%" PRIu32 "\n",reply.ticket,reply.action);
+        return show_result(result);
+    }
+
+    fputs("usage: nopenctl info | nopenctl devices {block|net|input} | nopenctl us {durum|onay ID}\n", stderr);
     return 2;
 }

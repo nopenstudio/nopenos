@@ -45,8 +45,8 @@ $(BUILD_DIR)/system.o: magma/system.c $(API_HEADER) Makefile | $(BUILD_DIR)
 $(API): $(BUILD_DIR)/system.o
 	$(AR) rcs "$@" "$<"
 
-$(BUILD_DIR)/nopenctl: tools/nopenctl.c $(API) $(API_HEADER) Makefile
-	$(CC) $(CPPFLAGS) -Iinclude $(CFLAGS) $(WARNINGS) $(LDFLAGS) -static $< $(API) -o "$@"
+$(BUILD_DIR)/nopenctl: tools/nopenctl.c $(API) $(API_HEADER) $(BUILD_DIR)/orbit-admin.o Makefile
+	$(CC) $(CPPFLAGS) -Iinclude $(CFLAGS) $(WARNINGS) $(LDFLAGS) -static $< $(API) $(BUILD_DIR)/orbit-admin.o -o "$@"
 
 ifeq ($(wildcard $(NOPEN_RUNTIME)/include/nopen_native_context.h),)
 .PHONY: $(BUILD_DIR)/nopenruntime
@@ -166,3 +166,42 @@ api35-e2e: runtime api35-sdk
 	$(DOTNET) build "$(NOPEN_SCRIPT_DIR)/Compiler" -c Release
 	$(PYTHON) $(BCL35_DIR)/tests/e2e.py "$(DOTNET)" "$(NOPEN_SCRIPT_DIR)/Compiler/bin/Release/net10.0/Nopen.Compiler.dll" "$(BUILD_DIR)"
 
+
+PKG_CONFIG ?= pkg-config
+NPI_CFLAGS ?= $(shell $(PKG_CONFIG) --cflags libdrm xkbcommon)
+NPI_LIBS ?= $(shell $(PKG_CONFIG) --libs libdrm xkbcommon)
+NPI_SOURCES = nopenium/protocol.c nopenium/session.c
+NPI_HEADERS = include/nopenos/nopenium.h nopenium/session.h
+
+.PHONY: nopenium nopenium-client test-nopenium nopenium-image
+nopenium-client: $(BUILD_DIR)/libnopenium.a
+nopenium: nopenium-client $(BUILD_DIR)/nopenium-server
+
+$(BUILD_DIR)/npi-protocol.o: nopenium/protocol.c include/nopenos/nopenium.h | $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) -D_GNU_SOURCE -Iinclude $(WARNINGS) $(CFLAGS) -c $< -o "$@"
+
+$(BUILD_DIR)/libnopenium.a: $(BUILD_DIR)/npi-protocol.o $(BUILD_DIR)/magma-orbit.o $(BUILD_DIR)/orbit-admin.o
+	$(AR) rcs "$@" $^
+
+$(BUILD_DIR)/nopenium-server: nopenium/server.c nopenium/kms.c nopenium/kms.h $(NPI_SOURCES) $(NPI_HEADERS) $(BUILD_DIR)/orbit-admin.o | $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) -D_GNU_SOURCE -Iinclude $(NPI_CFLAGS) $(WARNINGS) $(CFLAGS) $(LDFLAGS) \
+		nopenium/server.c nopenium/kms.c $(NPI_SOURCES) $(BUILD_DIR)/orbit-admin.o $(NPI_LIBS) -o "$@"
+
+$(BUILD_DIR)/test-nopenium: tests/nopenium.c $(NPI_SOURCES) $(NPI_HEADERS) | $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) -D_GNU_SOURCE -Iinclude -Inopenium $(WARNINGS) $(CFLAGS) $(LDFLAGS) \
+		tests/nopenium.c $(NPI_SOURCES) -o "$@"
+
+test-nopenium: $(BUILD_DIR)/test-nopenium
+	"$<"
+
+NOPENIUM_ROOT ?= $(BUILD_DIR)/nopenium-root
+nopenium-image: all
+	$(PYTHON) tools/mkinitramfs.py --runtime "$(BUILD_DIR)/nopenruntime" \
+		--ctl "$(BUILD_DIR)/nopenctl" --boot-app "$(BOOT_APP)" --overlay "$(NOPENIUM_ROOT)" \
+		"$(BUILD_DIR)/nopenium.cpio.gz"
+
+$(BUILD_DIR)/magma-orbit.o: magma/orbit.c include/nopenos/orbit.h | $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) -D_GNU_SOURCE -Iinclude $(WARNINGS) $(CFLAGS) -c $< -o "$@"
+
+$(BUILD_DIR)/orbit-admin.o: magma/orbit_admin.c include/nopenos/orbit_admin.h | $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) -Iinclude $(WARNINGS) $(CFLAGS) -c $< -o "$@"

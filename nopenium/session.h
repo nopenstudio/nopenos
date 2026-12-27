@@ -1,0 +1,36 @@
+#ifndef NOPENIUM_SESSION_H
+#define NOPENIUM_SESSION_H
+#include "nopenos/nopenium.h"
+#include <stdbool.h>
+#include <stddef.h>
+#include <sys/types.h>
+
+enum { NPI_SHELL, NPI_APP, NPI_CLIENTS };
+
+struct npi_client {
+    int socket;
+    pid_t pid;
+    uint32_t id, serial, retired, retired_serial, x, y, width, height, dpi;
+    bool invited;
+    const uint32_t *pixels;
+    size_t bytes;
+};
+
+struct npi_session {
+    struct npi_client clients[NPI_CLIENTS];
+    uint32_t width, height, next_id, orbit_frame;
+    struct npi_damage damage;
+    int focus, capture;
+    bool dirty, compact, orbit;
+};
+
+void npi_disconnect(struct npi_session *, int index);
+void npi_client_message(struct npi_session *, int index);
+void npi_keyboard(struct npi_session *, uint32_t key, uint32_t modifiers, const char *text);
+void npi_pointer(struct npi_session *, uint32_t x, uint32_t y, uint32_t action);
+void npi_scroll_input(struct npi_session *, int32_t delta);
+void npi_orbit_presented(struct npi_session *, uint32_t serial);
+void npi_close_app(struct npi_session *);
+void npi_toggle_size(struct npi_session *);
+void npi_paint(const struct npi_session *, uint32_t *target, uint32_t stride, uint32_t x, uint32_t y);
+#endif

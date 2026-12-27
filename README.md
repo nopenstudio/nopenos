@@ -73,8 +73,23 @@ qemu-system-x86_64 -machine q35 -cpu max -smp 2 -m 512M \
 make test-boot KERNEL="$KERNEL"
 ```
 
+`test-boot`, QEMU'da VirtIO disk, loopback ve evdev keşfini, ardından üç açılış durumunu kontrol eder. Paket bulunmadığında init beklemeye geçer, geçerli paket çıktı üretir, bozuk paket reddedilir ve init çalışmayı sürdürür.
+
+Yalnız C sorguları için `make api`, NopenScript ile yürütücüyü derlemek için `make runtime` kullanılabilir. `make api1-e2e-shared` gerçek `.app`, `.nbl` ve `.so` dosyalarıyla paylaşımlı kütüphane entegrasyonunu sınar.
+
+## Nopenium Desktop Preview
+
+Linux DRM/KMS, yerel NPI protokolü ve NopenUI Vulkan istemcisiyle çalışan grafik oturumu ayrı bir initramfs hedefi olarak derlenebilir.
+
+- [Yerel masaüstü derleme, açılış ve doğrulama](docs/nopenium/preview.md)
+- [Nopenium Yörünge imajı](docs/nopenium/orbit.md)
+- [Beş sütunlu Yörünge, kısmi yenileme ve Üs](docs/nopenium/orbit-004b.md)
+
 ### Nopdroid & Tarihsel Cihaz Kayıtları
+
 - [Nopdroid proje kaydı ve yol haritası](docs/nopdroid/README.md)
 - [BOOT TRACE R1–R4B deney geçmişi](docs/nopdroid/NA-004-BOOT-TRACE.md)
 - [Hibrit mimari yönü](docs/nopdroid/HYBRID-DIRECTION.md)
-- [Nopen Android · NA-004-R2 checkpoint](docs/android/NA-004-R2/R3-R5A-CHECKPOINT.md)
+- [Arşivlenen altı üretim betiği](docs/nopdroid/scripts/README.md)
+- [Nopen Android · NA-004-R2 R3–R5-A güncel checkpoint](docs/android/NA-004-R2/R3-R5A-CHECKPOINT.md)
+- [NA-004-R2 tarihsel checkpoint](docs/android/NA-004-R2/CHECKPOINT.md)

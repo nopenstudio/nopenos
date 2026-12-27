@@ -59,6 +59,9 @@ class Qmp:
         time.sleep(.13)
 
     def pixel(self, destination, x, y):
+        return self.region(destination, x, y, 1, 1)
+
+    def region(self, destination, x, y, columns, rows):
         self.call("screendump", filename=str(destination), format="ppm")
         with destination.open("rb") as file:
             if file.readline().strip() != b"P6":
@@ -67,10 +70,14 @@ class Qmp:
             while dimensions.startswith(b"#"):
                 dimensions = file.readline()
             width, height = map(int, dimensions.split())
-            if file.readline().strip() != b"255" or not (0 <= x < width and 0 <= y < height):
+            if file.readline().strip() != b"255" or not (0 <= x <= width-columns and 0 <= y <= height-rows):
                 raise RuntimeError("unexpected scanout geometry")
-            file.seek((y * width + x) * 3, 1)
-            return file.read(3)
+            pixels = bytearray()
+            image_offset = file.tell()
+            for row in range(y, y + rows):
+                file.seek(image_offset + (row * width + x) * 3)
+                pixels.extend(file.read(columns * 3))
+            return bytes(pixels)
 
     def screenshot(self, destination):
         self.call("screendump", filename=str(destination), format="png")
@@ -176,12 +183,12 @@ def verify_orbit(qmp, guest, out):
                  ("i",), ("semicolon",), ("i",), ("k",)):
         qmp.key(*keys)
     qmp.key("tab")
+    status = qmp.region(temporary, 80, 550, 300, 65)
     qmp.key("ret")
-    qmp.screenshot(out / "orbit-runtime-pending.png")
     log("events=1 text=İzmir ışık")
-    time.sleep(1)
+    await_condition(lambda: qmp.region(temporary, 80, 550, 300, 65) != status,
+                    "updated NopenScript status text on KMS scanout", guest)
     qmp.screenshot(out / "orbit-runtime.png")
-    (out / "orbit-runtime-pending.png").unlink()
     print("PASS QEMU evdev Turkish input → NopenScript → Runtime → NopenUI → KMS")
 
 

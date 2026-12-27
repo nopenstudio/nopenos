@@ -70,27 +70,28 @@ ALLOWED_PROPER_TOKENS = {
 # Kural A: bitişik PascalCase / camelCase veya KISALTMA+Kelime (ör. İstekOluştur, TLSBağlan, UDPAç).
 RE_CAMEL_OR_PASCAL = re.compile(rf"[{TR_LOWER}][{TR_UPPER}]|[{TR_UPPER}]{{2,}}[{TR_LOWER}]")
 
-# Kural B: Bilinen ASCII-bozması Türkçe sözcükler (küçük/büyük harf duyarsız, tam sözcük eşleşmesi).
+# Kural B: Bilinen ASCII-bozması Türkçe sözcükler (Türkçe küçük harfe çevrilmiş tam sözcük eşleşmesi).
 ASCII_TURKISH_CORRUPTIONS = {
-    "baglandi", "bagli", "baglan", "baglanti",
-    "zaman_asimi", "asimi", "asim",
+    "baglandi", "baglandı", "bagli", "baglı", "baglan", "baglanti", "baglantı",
+    "zaman_asimi", "zaman_asımı", "asimi", "asımı", "asim", "asım",
     "yetki_hatasi", "hatasi",
-    "basarili", "basarisiz", "baslat", "basla", "baslik",
+    "basarili", "basarılı", "basarisiz", "basarısız", "baslat", "basla", "baslik", "baslık",
     "govde", "gonder", "gonderi", "gonderildi",
     "hiz", "siniri", "sinir",
-    "kapali", "kapanis", "kapatiliyor",
+    "kapali", "kapanis", "kapanıs", "kapatiliyor",
     "gecerli", "gecersiz",
     "kullanici", "surum", "guvensiz", "guvenli",
     "arguman", "durum_kodu", "tekrar_dene",
-    "sayac", "olayi", "olaylar", "bos",
-    "calisiyorum", "calisiyor", "dinleniyor",
-    "sozluk", "kucuk", "buyuk", "acik", "isik", "sonuc",
+    "sayac", "olayi", "bos",
+    "calisiyorum", "calısıyorum", "calisiyor", "calısıyor", "dınlenıyor",
+    "sozluk", "kucuk", "buyuk", "acik", "acık", "isik", "ısık", "sonuc",
     "yanit", "yanitla", "yanitlandi", "atisi",
     "tur", "adi", "komut_mu", "kanal_id", "kullanici_id",
     "grup_id", "gonderi_id", "transfer_id", "oturum_gecersiz",
-    "bos_token", "yetki_hatasi", "protokol_hatasi", "el_sikisma_hatasi",
-    "hiz_siniri", "guvensiz_adres", "durduruldu", "hazir",
+    "bos_token", "protokol_hatasi", "el_sikisma_hatasi", "el_sıkısma_hatası",
+    "hiz_siniri", "guvensiz_adres", "hazir",
     "yanki", "satir", "kullanim", "ornek", "ozel", "uygulama_hatasi",
+    "ıstek", "ıptal",
 }
 
 # Kural C: snake_case belirteçleri (NopenScript _1_ alt indis sözdizimi hariç).
@@ -136,7 +137,7 @@ def check_token_rule_a(token: str) -> bool:
 
 
 def is_ascii_corrupted(word: str) -> bool:
-    return word.lower() in ASCII_TURKISH_CORRUPTIONS or tr_lower(word) in ASCII_TURKISH_CORRUPTIONS
+    return tr_lower(word) in ASCII_TURKISH_CORRUPTIONS
 
 
 def check_text_rule_b(text: str) -> list[str]:

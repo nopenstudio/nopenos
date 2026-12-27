@@ -23,3 +23,5 @@ jobs:
         run: make api1-test api2-test api35-test api35-sanitize
       - name: Run API 4 isolation and sanitizers
         run: make api4-test api4-sanitize
+      - name: Run OTA verification, disk safety and manifest gates
+        run: make ota-test ota-sanitize ota-manifest-check

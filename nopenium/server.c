@@ -4,6 +4,7 @@
 
 #include <errno.h>
 #include <fcntl.h>
+#include <limits.h>
 #include <grp.h>
 #include <linux/input.h>
 #include <poll.h>
@@ -284,7 +285,7 @@ static bool spawn_client(struct npi_client *client, int index, const char *binar
     return true;
 }
 
-static int run(struct npi_kms *kms, struct seat *seat, struct npi_session *session)
+static int run(struct npi_kms *kms, struct seat *seat, struct npi_session *session, int *health)
 {
     uint32_t presented = 0;
     bool partial_reported = false;
@@ -340,6 +341,11 @@ static int run(struct npi_kms *kms, struct seat *seat, struct npi_session *sessi
                 return 1;
             if (!kms->pending && presented) {
                 npi_orbit_presented(session, presented);
+                if (*health >= 0) {
+                    (void)send(*health, "V", 1, MSG_NOSIGNAL);
+                    close(*health);
+                    *health = -1;
+                }
                 presented = 0;
             }
         }
@@ -392,18 +398,29 @@ int main(int argc, char **argv)
     const char *layout = argc >= 2 && strcmp(argv[1], "tr") == 0 ? "tr" : "us";
     session.orbit = argc == 3 && !strcmp(argv[2], "orbit");
     const char *shell = session.orbit ? "/bin/nopenium-orbit" : CLIENT_PATH;
-    int status = 1;
+    int status = 1, health = -1;
+    const char *health_descriptor = getenv("NOPEN_OTA_HEALTH_FD");
+    if (health_descriptor) {
+        char *end;
+        long descriptor = strtol(health_descriptor, &end, 10);
+        if (!*end && descriptor >= 3 && descriptor <= INT_MAX &&
+            fcntl((int)descriptor, F_SETFD, FD_CLOEXEC) == 0)
+            health = (int)descriptor;
+        unsetenv("NOPEN_OTA_HEALTH_FD");
+    }
     if (npi_kms_open(&kms) == 0 && open_seat(&seat, layout) &&
         start_seat(&session,shell) && drop_uid(2199)) {
         session.width = kms.mode.hdisplay;
         session.height = kms.mode.vdisplay;
         fprintf(stderr, "nopenium: broker uid=%u, protocol=%u\n", (unsigned)geteuid(), NPI_VERSION);
-        status = run(&kms, &seat, &session);
+        status = run(&kms, &seat, &session, &health);
     } else {
         fputs("nopenium: graphical session could not start\n", stderr);
     }
     for (int i = 0; i < NPI_CLIENTS; ++i)
         npi_disconnect(&session, i);
+    if (health >= 0)
+        close(health);
     close_seat(&seat);
     npi_kms_close(&kms);
     return status;

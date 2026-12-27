@@ -16,6 +16,9 @@ typedef struct {
     int load[MAGMA_ORBIT_CORES];
 } magma_orbit_telemetry;
 
+typedef struct { uint64_t used, total; } magma_orbit_storage;
+int magma_orbit_storage_read(const char *data_path, magma_orbit_storage *);
+
 void magma_orbit_sample(magma_orbit_sampler *, magma_orbit_telemetry *);
 uint32_t magma_orbit_affinity(pid_t own_child, int *cpus, uint32_t count);
 /* Caller owns and reaps this child. group is an optional open delegated

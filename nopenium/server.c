@@ -143,10 +143,11 @@ static void keyboard(struct seat *seat, struct npi_session *session, uint16_t co
         npi_close_app(session);
         return;
     }
-    if (session->orbit && (symbol == XKB_KEY_F1 || symbol == XKB_KEY_Escape ||
+    if (session->orbit && (symbol == XKB_KEY_F1 || symbol == XKB_KEY_F12 || symbol == XKB_KEY_Escape ||
         (seat->super && (code == KEY_Q || code == KEY_E)))) {
         if (value == 1) {
-            uint32_t action = symbol == XKB_KEY_F1 ? NPI_F1 : symbol == XKB_KEY_Escape ? NPI_ESCAPE :
+            uint32_t action = symbol == XKB_KEY_F1 ? NPI_F1 : symbol == XKB_KEY_F12 ? NPI_F12 :
+                              symbol == XKB_KEY_Escape ? NPI_ESCAPE :
                               code == KEY_Q ? NPI_Q : NPI_E;
             npi_keyboard(session, action, modifiers | (seat->super ? NPI_MOD_SUPER : 0), NULL);
         }

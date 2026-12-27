@@ -164,7 +164,7 @@ static pid_t start_boot_app(const sigset_t *previous)
 
 /* The optional graphical image is enabled by an exact boot argument. PID 1
  * keeps the original console/reboot path independent of this service. */
-static pid_t start_nopenium(const sigset_t *previous, int health_fd)
+static pid_t start_nopenium(const sigset_t *previous, int health_fd, bool data_mounted)
 {
     char command[4096];
     FILE *file = fopen("/proc/cmdline", "r");
@@ -199,10 +199,13 @@ static pid_t start_nopenium(const sigset_t *previous, int health_fd)
             char descriptor[24];
             snprintf(descriptor, sizeof(descriptor), "%d", health_fd);
             if (fcntl(health_fd, F_SETFD, 0) < 0 ||
-                setenv("NOPEN_OTA_HEALTH_FD", descriptor, 1) < 0 ||
-                setenv("NOPENIUM_NOTES_FILE", "/data/user-2100/notes.db", 1) < 0)
+                setenv("NOPEN_OTA_HEALTH_FD", descriptor, 1) < 0)
                 _exit(125);
         }
+        if (data_mounted &&
+            (setenv("NOPENIUM_NOTES_FILE", "/data/user-2100/notes.db", 1) < 0 ||
+             setenv("NOPENIUM_DATA_PATH", "/data", 1) < 0))
+            _exit(125);
         execl("/sbin/nopenium-start", "nopenium-start", layout, mode, (char *)NULL);
         perror("nopenruntime: nopenium start");
         _exit(126);
@@ -323,9 +326,10 @@ static void init_system(void)
         report_hardware();
         fputs("nopenruntime: ready\n", stderr);
         int health[2] = {-1, -1};
-        if (ota_mount() && socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, health) < 0)
+        bool data_mounted = ota_mount();
+        if (data_mounted && socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, health) < 0)
             perror("nopenruntime: create OTA health socket");
-        nopenium = start_nopenium(&previous, health[1]);
+        nopenium = start_nopenium(&previous, health[1], data_mounted);
         if (health[1] >= 0) {
             close(health[1]);
             ota_commit_after_present(health[0]);

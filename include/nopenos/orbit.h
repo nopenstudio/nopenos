@@ -18,6 +18,8 @@ typedef struct {
 
 typedef struct { uint64_t used, total; } magma_orbit_storage;
 int magma_orbit_storage_read(const char *data_path, magma_orbit_storage *);
+/* Mean percentage of system batteries, or MAGMA_ORBIT_UNKNOWN. */
+int magma_orbit_battery_percent(void);
 
 void magma_orbit_sample(magma_orbit_sampler *, magma_orbit_telemetry *);
 uint32_t magma_orbit_affinity(pid_t own_child, int *cpus, uint32_t count);

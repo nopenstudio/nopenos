@@ -178,6 +178,8 @@ def verify_orbit(qmp, guest, out):
     await_condition(lambda: qmp.pixel(temporary, 110, 89) == bytes.fromhex("14161d"),
                     "Ev scanout", guest)
     qmp.screenshot(out / "orbit-cockpit.png")
+    idle_area = (742, 15, 100, 31)
+    idle_badge = qmp.region(temporary, *idle_area)
     hud = (365, 51, 310, 22)
     before = qmp.region(temporary, *hud)
     qmp.key("f12")
@@ -185,7 +187,7 @@ def verify_orbit(qmp, guest, out):
     qmp.screenshot(out / "orbit-devtools.png")
     qmp.key("f12")
 
-    qmp.key("f1")
+    click(874, 725)
     await_condition(lambda: qmp.pixel(temporary, 70, 38) != bytes.fromhex("0b0c10"),
                     "Nopenium launcher ready", guest)
     menu_region = (140, 92, 130, 37)
@@ -235,6 +237,9 @@ def verify_orbit(qmp, guest, out):
     click(642, 154)
     await_condition(lambda: qmp.pixel(temporary, 638, 152) == bytes.fromhex("e51926"),
                     "checked task synced in Ev", guest, timeout=45)
+    qmp.screenshot(out / "orbit-home-particles.png")
+    await_condition(lambda: qmp.region(temporary, *idle_area) == idle_badge,
+                    "Ev idle badge after particles", guest, timeout=45)
     qmp.screenshot(out / "orbit-home.png")
 
     click(380, 725)

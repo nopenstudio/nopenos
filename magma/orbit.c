@@ -36,6 +36,51 @@ static int number(const char *path)
     return value;
 }
 
+static int property_equals(int device, const char *name, const char *expected)
+{
+    int fd = openat(device, name, O_RDONLY | O_CLOEXEC);
+    if (fd < 0)
+        return 0;
+    char value[24];
+    ssize_t bytes = read(fd, value, sizeof(value));
+    close(fd);
+    return bytes == (ssize_t)strlen(expected) && memcmp(value, expected, (size_t)bytes) == 0;
+}
+
+int magma_orbit_battery_percent(void)
+{
+    DIR *power = opendir("/sys/class/power_supply");
+    if (!power)
+        return MAGMA_ORBIT_UNKNOWN;
+    unsigned count = 0, sum = 0;
+    struct dirent *entry;
+    while ((entry = readdir(power))) {
+        if (entry->d_name[0] == '.')
+            continue;
+        int device = openat(dirfd(power), entry->d_name, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+        if (device < 0)
+            continue;
+        if (property_equals(device, "type", "Battery\n") &&
+            !property_equals(device, "scope", "Device\n") &&
+            !property_equals(device, "present", "0\n")) {
+            int fd = openat(device, "capacity", O_RDONLY | O_CLOEXEC);
+            if (fd >= 0) {
+                char value[16] = {0};
+                ssize_t bytes = read(fd, value, sizeof(value) - 1);
+                int percent;
+                if (bytes > 0 && sscanf(value, "%d", &percent) == 1 && percent >= 0 && percent <= 100) {
+                    sum += (unsigned)percent;
+                    ++count;
+                }
+                close(fd);
+            }
+        }
+        close(device);
+    }
+    closedir(power);
+    return count ? (int)((sum + count / 2) / count) : MAGMA_ORBIT_UNKNOWN;
+}
+
 static int devices(const char *directory,const char *prefix,const char *attribute)
 {
     DIR *dir=opendir(directory);

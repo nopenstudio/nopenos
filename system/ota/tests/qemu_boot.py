@@ -9,7 +9,9 @@ import argparse
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 import gzip
+import hashlib
 from pathlib import Path
+import re
 import shutil
 import stat
 import subprocess
@@ -141,6 +143,46 @@ def note_bytes(disk, work):
     return result.stdout
 
 
+def home_frame(qmp, process, output):
+    temporary = output.with_suffix(".ppm")
+    accent = bytes.fromhex("e51926")
+
+    def ready():
+        pixel = qmp.pixel(temporary, 250, 741)
+        return all(abs(actual - expected) <= 3 for actual, expected in zip(pixel, accent))
+
+    try:
+        await_condition(ready, "Ev selection underline on the KMS scanout", process)
+        qmp.screenshot(output)
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
+def slot_a_digest(disk):
+    digest = hashlib.sha256()
+    with disk.open("rb") as stream:
+        stream.seek((FIRST_MIB + EFI_MIB) * MIB)
+        for _ in range(SLOT_MIB):
+            chunk = stream.read(MIB)
+            if len(chunk) != MIB:
+                raise RuntimeError("Truncated slot A")
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def check_entry(disk, filename):
+    esp = f"{disk}@@{FIRST_MIB * MIB}"
+    result = command("mtype", "-i", esp, f"::/loader/entries/{filename}",
+                     capture_output=True, text=True)
+    if "nopen.slot=B nopen.version=2.0.0" not in result.stdout:
+        raise RuntimeError(f"EFI entry {filename} was empty or had the wrong version")
+
+
+def booted_slots(serial):
+    return re.findall(r"nopen-ota: mounted slot=([AB]) version=(\S+)",
+                      serial.read_text(errors="replace"))
+
+
 def boot_a(args, disk):
     with guest(args, disk, "initial-a") as (process, serial, path):
         await_log(process, serial, lambda s: "mounted slot=A version=1.0.0" in s, "Magma mounted NOPEN_DATA in A")
@@ -150,38 +192,43 @@ def boot_a(args, disk):
         with Qmp(path) as qmp:
             add_task(qmp, process, serial, args.output / "pixel.ppm")
             time.sleep(6)
-            qmp.screenshot(args.output / "boot-a-home.png")
+            home_frame(qmp, process, args.output / "boot-a-home.png")
             qmp.call("quit")
     note = note_bytes(disk, args.output)
     print(f"PASS UEFI A v1 Magma/Nopenium boot and NOPEN_DATA task: {note!r}", flush=True)
     return note
 
 
-def success(args, disk, note):
+def success(args, disk, note, a_digest):
     with guest(args, disk, "success-b") as (process, serial, path):
         await_log(process, serial, lambda s: "health commit slot=B version=2.0.0" in s, "B Magma/Nopenium health commit")
         with Qmp(path) as qmp:
-            qmp.screenshot(args.output / "boot-b-home.png")
+            home_frame(qmp, process, args.output / "boot-b-home.png")
             qmp.call("system_reset")
             await_log(process, serial, lambda s: s.count("mounted slot=B version=2.0.0") == 2,
                       "B remains permanent after reboot")
             await_log(process, serial, lambda s: s.count("nopenium-orbit: surface=1") == 2,
                       "Nopenium on committed B")
+            home_frame(qmp, process, args.output / "boot-b-second-home.png")
             qmp.call("quit")
-    target = f"{disk}@@{FIRST_MIB * MIB}"
-    command("mtype", "-i", target, "::/loader/entries/nopen-b.conf", capture_output=True)
+    assert booted_slots(serial) == [("B", "2.0.0"), ("B", "2.0.0")]
+    check_entry(disk, "nopen-b.conf")
+    assert slot_a_digest(disk) == a_digest
     assert note_bytes(disk, args.output) == note
     print("PASS UEFI A → B v2, actual Vulkan/KMS health commit, permanent B, NOPEN_DATA task bytes unchanged", flush=True)
 
 
-def fallback(args, disk, note):
+def fallback(args, disk, note, a_digest):
     with guest(args, disk, "rollback-a") as (process, serial, path):
         await_log(process, serial, lambda s: "mounted slot=A version=1.0.0" in s and
                   s.count("trial failed health check, restarting") == 2, "automatic A rollback after two B attempts")
         await_log(process, serial, lambda s: "nopenium-orbit: surface=1" in s, "Vulkan restored in A")
         with Qmp(path) as qmp:
-            qmp.screenshot(args.output / "rollback-a-home.png")
+            home_frame(qmp, process, args.output / "rollback-a-home.png")
             qmp.call("quit")
+    assert booted_slots(serial) == [("B", "2.0.0"), ("B", "2.0.0"), ("A", "1.0.0")]
+    check_entry(disk, "nopen-b+0-2.conf")
+    assert slot_a_digest(disk) == a_digest
     assert note_bytes(disk, args.output) == note
     print("PASS UEFI B health failure ×2 → automatic A v1 rollback, NOPEN_DATA task bytes unchanged", flush=True)
 
@@ -199,12 +246,15 @@ def main():
     program = args.output / "trial-b.img"
     failed = args.output / "trial-failed.img"
     note = boot_a(args, original)
+    a_digest = slot_a_digest(original)
     prepare(original, program, args.vmlinuz, args.initramfs, False)
     prepare(original, failed, args.vmlinuz, args.initramfs, True)
     with ThreadPoolExecutor(max_workers=2) as cases:
-        outputs = (cases.submit(success, args, program, note), cases.submit(fallback, args, failed, note))
+        outputs = (cases.submit(success, args, program, note, a_digest),
+                   cases.submit(fallback, args, failed, note, a_digest))
         for outcome in outputs:
             outcome.result()
+    print(f"PASS slot A partition identical in both cases; sha256={a_digest}", flush=True)
     for path in (original, program, failed, failed.with_suffix(".cpio.gz"), args.output / "pixel.ppm"):
         path.unlink()
 

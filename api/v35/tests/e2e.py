@@ -175,7 +175,7 @@ class FakeGatewayServer:
                     ws_send(conn, 0x1, json.dumps({"op": 10, "d": {"heartbeat_interval": 1000}}).encode("utf-8"))
                     # Receive Ping heartbeat -> reply Pong
                     op, pl = ws_recv_masked(conn)
-                    assert op == 0x9 and pl == b"kalp-atisi"
+                    assert op == 0x9 and pl == "kalp-atışı".encode("utf-8")
                     self.events.append("ws_ping")
                     ws_send(conn, 0xA, pl)
                     # Receive IDENTIFY JSON -> reply READY
@@ -213,11 +213,11 @@ with tempfile.TemporaryDirectory(dir=build) as tmp:
     bot_verbs = [
         "Sistem.Argüman",
         "Ağ.Aç", "Ağ.Kapat",
-        "HTTP.İstekOluştur", "HTTP.BaşlıkEkle", "HTTP.GövdeAyarla", "HTTP.Gönder",
-        "HTTP.DurumKodu", "HTTP.BaşlıkAl", "HTTP.Gövde", "HTTP.Kapat",
+        "HTTP.İstek Oluştur", "HTTP.Başlık Ekle", "HTTP.Gövde Ayarla", "HTTP.Gönder",
+        "HTTP.Durum Kodu", "HTTP.Başlık Al", "HTTP.Gövde", "HTTP.Kapat",
         "JSON.Ayrıştır", "JSON.Alan", "JSON.Kapat",
-        "WebSocket.Bağlan", "WebSocket.Al", "WebSocket.PingGönder",
-        "WebSocket.MetinGönder", "WebSocket.Kapat",
+        "WebSocket.Bağlan", "WebSocket.Al", "WebSocket.Ping Gönder",
+        "WebSocket.Metin Gönder", "WebSocket.Kapat",
     ]
     run([
         dotnet, str(compiler), "compile", str(root / "examples/bot-gateway.ns"), "-o", str(bot_app),
@@ -305,29 +305,29 @@ with tempfile.TemporaryDirectory(dir=build) as tmp:
         assert tls_gw.events == ["login", "ws_open", "ws_ping", "ws_identify", "ws_close_1000"], tls_gw.events
         print("PASS bot-gateway.app TLS (HTTPS POST + WSS TLS 1.2/1.3 + Ping/Pong + Close 1000)")
 
-        # 7. Verify NopenScript v1.1.0 `Temel Al` operator with NopenOS API 3.5 HTTP/JSON SDK
+        # 7. Verify NopenScript `Temel Al` operator with spaced natural Turkish NopenOS API 3.5 HTTP/JSON SDK
         temel_ns = work / "temel_al_http.ns"
         temel_ns.write_text("""
 HTTP'yi Temel Al.
 JSON'u Temel Al.
-GirişAdresi: 0 >> Sistem'deki Argüman.
-BotAnahtarı: 1 >> Sistem'deki Argüman.
-AğOturumu: Ağ Yetkisi >> Ağ'daki Aç.
-İstek: AğOturumu, "POST", GirişAdresi >> İstekOluştur.
-İstek, "Authorization", BotAnahtarı >> BaşlıkEkle.
-İstek, "Content-Type", "application/json" >> BaşlıkEkle.
-İstek, "{\\"bot\\":\\"nopen-bot\\"}" >> GövdeAyarla.
+Giriş Adresi: 0 >> Sistem'deki Argüman.
+Bot Anahtarı: 1 >> Sistem'deki Argüman.
+Ağ Oturumu: Ağ Yetkisi >> Ağ'daki Aç.
+İstek: Ağ Oturumu, "POST", Giriş Adresi >> İstek Oluştur.
+İstek, "Authorization", Bot Anahtarı >> Başlık Ekle.
+İstek, "Content-Type", "application/json" >> Başlık Ekle.
+İstek, "{\\"bot\\":\\"nopen-bot\\"}" >> Gövde Ayarla.
 Yanıt: İstek >> Gönder.
-Kod: Yanıt >> DurumKodu.
+Kod: Yanıt >> Durum Kodu.
 Kod tut.
-GövdeMetni: Yanıt >> Gövde.
-Veri: GövdeMetni >> Ayrıştır.
-Kimlik: Veri, "session_id" >> Alan.
+Gövde Metni: Yanıt >> Gövde.
+Veri: Gövde Metni >> Ayrıştır.
+Kimlik: Veri, "session_id" >> Alan. // @wire
 Kimlik tut.
 Veri >> JSON'daki Kapat.
 Yanıt >> HTTP'deki Kapat.
 İstek >> HTTP'deki Kapat.
-AğOturumu >> Ağ'daki Kapat.
+Ağ Oturumu >> Ağ'daki Kapat.
 """, encoding="utf-8")
         temel_app = work / "temel_al_http.app"
         run([

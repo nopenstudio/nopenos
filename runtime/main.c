@@ -3,6 +3,7 @@
 #include "nopenos/system.h"
 
 #include <errno.h>
+#include <fcntl.h>
 #include <grp.h>
 #include <inttypes.h>
 #include <signal.h>
@@ -14,6 +15,7 @@
 #include <sys/prctl.h>
 #include <sys/reboot.h>
 #include <sys/stat.h>
+#include <sys/socket.h>
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
@@ -162,7 +164,7 @@ static pid_t start_boot_app(const sigset_t *previous)
 
 /* The optional graphical image is enabled by an exact boot argument. PID 1
  * keeps the original console/reboot path independent of this service. */
-static pid_t start_nopenium(const sigset_t *previous)
+static pid_t start_nopenium(const sigset_t *previous, int health_fd)
 {
     char command[4096];
     FILE *file = fopen("/proc/cmdline", "r");
@@ -193,6 +195,14 @@ static pid_t start_nopenium(const sigset_t *previous)
     if (child == 0) {
         if (sigprocmask(SIG_SETMASK, previous, NULL) == -1)
             _exit(125);
+        if (health_fd >= 0) {
+            char descriptor[24];
+            snprintf(descriptor, sizeof(descriptor), "%d", health_fd);
+            if (fcntl(health_fd, F_SETFD, 0) < 0 ||
+                setenv("NOPEN_OTA_HEALTH_FD", descriptor, 1) < 0 ||
+                setenv("NOPENIUM_NOTES_FILE", "/data/user-2100/notes.db", 1) < 0)
+                _exit(125);
+        }
         execl("/sbin/nopenium-start", "nopenium-start", layout, mode, (char *)NULL);
         perror("nopenruntime: nopenium start");
         _exit(126);
@@ -202,6 +212,40 @@ static pid_t start_nopenium(const sigset_t *previous)
         return 0;
     }
     return child;
+}
+
+static bool ota_mount(void)
+{
+    if (access("/sbin/nopen-ota", X_OK) < 0)
+        return false;
+    pid_t child = fork();
+    if (child == 0) {
+        execl("/sbin/nopen-ota", "nopen-ota", "mount", (char *)NULL);
+        _exit(126);
+    }
+    if (child < 0)
+        return false;
+    int status;
+    pid_t done;
+    do {
+        done = waitpid(child, &status, 0);
+    } while (done < 0 && errno == EINTR);
+    return done == child && WIFEXITED(status) && !WEXITSTATUS(status);
+}
+
+static void ota_commit_after_present(int health_fd)
+{
+    pid_t child = fork();
+    if (child == 0) {
+        char descriptor[24];
+        snprintf(descriptor, sizeof(descriptor), "%d", health_fd);
+        if (fcntl(health_fd, F_SETFD, 0) < 0)
+            _exit(125);
+        execl("/sbin/nopen-ota", "nopen-ota", "commit", descriptor, (char *)NULL);
+        _exit(126);
+    }
+    if (child < 0)
+        perror("nopenruntime: start OTA health monitor");
 }
 
 static void reap_children(pid_t *boot_app, pid_t *nopenium)
@@ -278,8 +322,16 @@ static void init_system(void)
     if (ready) {
         report_hardware();
         fputs("nopenruntime: ready\n", stderr);
+        int health[2] = {-1, -1};
+        if (ota_mount() && socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, health) < 0)
+            perror("nopenruntime: create OTA health socket");
+        nopenium = start_nopenium(&previous, health[1]);
+        if (health[1] >= 0) {
+            close(health[1]);
+            ota_commit_after_present(health[0]);
+            close(health[0]);
+        }
         boot_app = start_boot_app(&previous);
-        nopenium = start_nopenium(&previous);
     } else {
         fputs("nopenruntime: early boot failed\n", stderr);
     }

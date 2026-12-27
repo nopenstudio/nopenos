@@ -244,3 +244,68 @@ api4-e2e: api4
 		CFLAGS="-O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined" \
 		LDFLAGS="-fsanitize=address,undefined -no-pie" runtime
 	$(PYTHON) $(BCL4_DIR)/tests/e2e.py "$(BUILD_DIR)" "$(BUILD_DIR)/api4-runtime-sanitize/nopenruntime"
+
+OTA_DIR = system/ota
+OTA_SOURCES = $(OTA_DIR)/manifest.c $(OTA_DIR)/download.c $(OTA_DIR)/stage.c $(OTA_DIR)/boot.c
+OTA_NET_SOURCES = $(filter-out $(BCL35_DIR)/tests/net_test.c,$(API35_TEST_SOURCES))
+OTA_TEST_DEPS = $(OTA_DIR)/ota.h $(OTA_DIR)/boot.h $(BCL_HEADERS) $(BCL2_HEADERS) $(BCL35_HEADERS) Makefile
+OTA_LIBS = $(NET_LIBS) -lm -pthread -ldl
+OTA_STATIC_LIBS ?= $(shell $(PKG_CONFIG) --static --libs openssl) -lm -pthread -ldl
+OTA_TEST = $(BUILD_DIR)/ota-test
+
+.PHONY: ota-test ota-sanitize
+$(OTA_TEST): $(OTA_DIR)/tests/ota.c $(OTA_SOURCES) $(OTA_NET_SOURCES) $(OTA_TEST_DEPS) | $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) $(WARNINGS) -DNOPEN_OTA_TEST $(API35_TEST_INCLUDES) -I$(OTA_DIR) \
+		$(CFLAGS) $< $(OTA_SOURCES) $(OTA_NET_SOURCES) $(OTA_LIBS) $(LDFLAGS) -o "$@"
+
+$(OTA_TEST)-sanitize: $(OTA_DIR)/tests/ota.c $(OTA_SOURCES) $(OTA_NET_SOURCES) $(OTA_TEST_DEPS) | $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) $(WARNINGS) -DNOPEN_OTA_TEST $(API35_TEST_INCLUDES) -I$(OTA_DIR) \
+		-O1 -g -fno-omit-frame-pointer -fno-pie -no-pie -fsanitize=address,undefined \
+		$< $(OTA_SOURCES) $(OTA_NET_SOURCES) $(OTA_LIBS) $(LDFLAGS) -o "$@"
+
+ota-test: $(OTA_TEST) $(BUILD_DIR)/ota-disk-test
+	$(PYTHON) $(OTA_DIR)/tests/https.py "$(OTA_TEST)"
+	$(PYTHON) $(OTA_DIR)/tests/disk.py "$(BUILD_DIR)/ota-disk-test"
+
+ota-sanitize: $(OTA_TEST)-sanitize $(BUILD_DIR)/ota-disk-test-sanitize
+	ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1 \
+		$(PYTHON) $(OTA_DIR)/tests/https.py "$(OTA_TEST)-sanitize"
+	ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1 \
+		$(PYTHON) $(OTA_DIR)/tests/disk.py "$(BUILD_DIR)/ota-disk-test-sanitize"
+
+OTA_DISK_TEST = $(OTA_DIR)/tests/disk.c $(OTA_DIR)/disk_guard.c
+$(BUILD_DIR)/ota-disk-test: $(OTA_DISK_TEST) $(OTA_DIR)/disk_guard.h | $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) $(WARNINGS) -I$(OTA_DIR) $(CFLAGS) $(OTA_DISK_TEST) $(LDFLAGS) -o "$@"
+
+$(BUILD_DIR)/ota-disk-test-sanitize: $(OTA_DISK_TEST) $(OTA_DIR)/disk_guard.h | $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) $(WARNINGS) -I$(OTA_DIR) -O1 -g -fno-omit-frame-pointer -fno-pie -no-pie \
+		-fsanitize=address,undefined $(OTA_DISK_TEST) $(LDFLAGS) -o "$@"
+
+.PHONY: ota-installer
+ota-installer: $(BUILD_DIR)/nopen-install
+
+$(BUILD_DIR)/nopen-install: $(OTA_DIR)/install.c $(OTA_DIR)/disk_guard.c $(OTA_DIR)/disk_guard.h | $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) $(WARNINGS) $(CFLAGS) $(OTA_DIR)/install.c $(OTA_DIR)/disk_guard.c -lcrypto $(LDFLAGS) -o "$@"
+
+.PHONY: ota
+ota: $(BUILD_DIR)/nopen-ota ota-installer
+
+$(BUILD_DIR)/nopen-ota: $(OTA_DIR)/manager.c $(OTA_DIR)/dhcp.c $(OTA_DIR)/dhcp.h $(OTA_SOURCES) $(OTA_NET_SOURCES) $(OTA_TEST_DEPS) $(OTA_DIR)/boot.h | $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) $(WARNINGS) $(API35_TEST_INCLUDES) -I$(OTA_DIR) $(CFLAGS) \
+		$< $(OTA_DIR)/dhcp.c $(OTA_SOURCES) $(OTA_NET_SOURCES) $(OTA_STATIC_LIBS) -static $(LDFLAGS) -o "$@"
+
+.PHONY: ota-manifest-check
+ota-manifest-check: api4-sdk
+	cd "$(BCL4_SDK)" && sha256sum --strict -c "$(abspath $(OTA_DIR)/tests/api4-baseline.sha256)"
+	@test "$$(find "$(BCL4_SDK)" -maxdepth 1 -name '*.npm2' | wc -l)" -eq 20
+	@printf 'PASS manifest_bytes=identical protected_providers=20\n'
+
+.PHONY: ota-qemu-boot-test
+ota-qemu-boot-test:
+	$(PYTHON) $(OTA_DIR)/tests/qemu_boot.py $(OTA_QEMU_ARGS)
+
+.PHONY: ota-policy-test
+ota-policy-test: runtime
+	$(DOTNET) build "$(NOPEN_SCRIPT_DIR)/Compiler" -c Release
+	$(PYTHON) $(OTA_DIR)/tests/policy.py "$(DOTNET)" "$(NOPEN_SCRIPT_DIR)/Compiler/bin/Release/net10.0/Nopen.Compiler.dll" \
+		"$(BUILD_DIR)/nopenruntime" "$(BUILD_DIR)"

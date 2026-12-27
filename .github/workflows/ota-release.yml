@@ -1,0 +1,69 @@
+name: NopenOS OTA release assets
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_release:
+        description: Release tag containing vmlinuz-zen, nopenos-initramfs.cpio.gz and OTA-NOTES.txt
+        required: true
+        type: string
+      version:
+        description: NopenOS version in MAJOR.MINOR.PATCH form
+        required: true
+        type: string
+      channel:
+        description: Destination update channel
+        required: true
+        type: choice
+        options: [kararlı, geliştirme]
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    # Protect this environment and add the Ed25519 key before enabling deployment.
+    environment: ota-release
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download kernel, provisioned initramfs and notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_RELEASE: ${{ inputs.source_release }}
+        run: >
+          gh release download "$SOURCE_RELEASE" --dir build/ota-input
+          --pattern 'vmlinuz-zen' --pattern 'nopenos-initramfs.cpio.gz' --pattern 'OTA-NOTES.txt'
+      - name: Sign OTA manifest
+        env:
+          OTA_SIGNING_KEY: ${{ secrets.OTA_SIGNING_KEY_PEM }}
+          SOURCE_RELEASE: ${{ inputs.source_release }}
+          VERSION: ${{ inputs.version }}
+          CHANNEL: ${{ inputs.channel }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test -n "$OTA_SIGNING_KEY"
+          umask 077
+          SIGNING_FILE="$(mktemp)"
+          trap 'rm -f "$SIGNING_FILE"' EXIT
+          printf '%s\n' "$OTA_SIGNING_KEY" > "$SIGNING_FILE"
+          PUBLISHED="$(gh release view "$SOURCE_RELEASE" --json publishedAt --jq .publishedAt)"
+          COMMIT="$(gh api "repos/$GITHUB_REPOSITORY/commits/$SOURCE_RELEASE" --jq .sha)"
+          python3 scripts/build-ota-bundle.py --vmlinuz build/ota-input/vmlinuz-zen \
+            --initramfs build/ota-input/nopenos-initramfs.cpio.gz --notes build/ota-input/OTA-NOTES.txt \
+            --signing-key "$SIGNING_FILE" --version "$VERSION" --channel "$CHANNEL" \
+            --published "$PUBLISHED" --commit "$COMMIT" --output build/ota-release
+      - name: Publish image before its manifest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CHANNEL: ${{ inputs.channel }}
+        run: |
+          case "$CHANNEL" in
+            kararlı) FEED=ota-stable ;;
+            geliştirme) FEED=ota-development ;;
+            *) exit 2 ;;
+          esac
+          gh release view "$FEED" --json isDraft --jq 'select(.isDraft == false) | .isDraft' | grep -qx false
+          gh release upload "$FEED" build/ota-release/*.nimg
+          gh release upload "$FEED" build/ota-release/SHA256SUMS.txt --clobber
+          gh release upload "$FEED" build/ota-release/nopenos-update-manifest.json --clobber

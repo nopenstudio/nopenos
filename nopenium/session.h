@@ -24,7 +24,7 @@ struct npi_client {
 
 struct npi_session {
     struct npi_client clients[NPI_CLIENTS];
-    uint32_t width, height, next_id, orbit_frame;
+    uint32_t width, height, next_id, orbit_frame, shell_dpi;
     struct npi_damage damage;
     int focus, capture;
     bool dirty, compact, orbit;

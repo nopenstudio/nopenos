@@ -64,7 +64,7 @@ static void configure(struct npi_session *session, int index)
     if (index == NPI_SHELL) {
         client->width = session->width;
         client->height = session->height;
-        client->dpi = 1000;
+        client->dpi = session->shell_dpi ? session->shell_dpi : 1000;
     } else {
         client->width = session->width * (session->compact ? 3 : 4) / 6;
         client->height = session->height * (session->compact ? 4 : 5) / 9;

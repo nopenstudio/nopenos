@@ -48,6 +48,13 @@ def stage(args):
         copy(args.orbit_engine / "runtime/build/libnopen_runtime.so", root, "/usr/lib/libnopen_runtime.so")
     copy(args.busybox, root, "/bin/busybox")
     copy(args.font, root, "/usr/share/nopenium/DejaVuSans.ttf")
+    if args.orbit_engine:
+        bold_font = args.bold_font or args.font.with_name("DejaVuSans-Bold.ttf")
+        copy(bold_font, root, "/usr/share/nopenium/DejaVuSans-Bold.ttf")
+        default = Path(__file__).resolve().parents[1] / "assets/wallpapers/default-crimson.jpg"
+        destination = "/Magma/assets/wallpapers/default-crimson.jpg"
+        copy(args.wallpaper or default, root, destination)
+        (root / destination.lstrip("/")).chmod(0o444)
     if args.compose:
         copy(args.compose, root, "/usr/share/nopenium/Compose")
     for package in ("theme.app", "launch.app"):
@@ -111,6 +118,8 @@ if __name__ == "__main__":
     for name in ("root", "server", "engine", "icd", "busybox", "font", "xkb"):
         parser.add_argument(f"--{name}", type=Path, required=True)
     parser.add_argument("--compose", type=Path)
+    parser.add_argument("--bold-font", type=Path)
+    parser.add_argument("--wallpaper", type=Path, help="default crimson system JPEG for the Orbit image")
     parser.add_argument("--orbit-engine", type=Path)
     parser.add_argument("--sipahi-probes", type=Path)
     parser.add_argument("--vulkan-api", required=True)

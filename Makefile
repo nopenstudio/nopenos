@@ -192,9 +192,13 @@ $(BUILD_DIR)/npi-protocol.o: nopenium/protocol.c include/nopenos/nopenium.h | $(
 $(BUILD_DIR)/libnopenium.a: $(BUILD_DIR)/magma-orbit.o $(ADMIN_OBJECTS)
 	$(AR) rcs "$@" $^
 
-$(BUILD_DIR)/nopenium-server: nopenium/server.c nopenium/kms.c nopenium/kms.h $(NPI_SOURCES) $(NPI_HEADERS) $(SANDBOX) $(BUILD_DIR)/orbit-admin.o | $(BUILD_DIR)
-	$(CC) $(CPPFLAGS) -D_GNU_SOURCE -Iinclude $(NPI_CFLAGS) $(WARNINGS) $(CFLAGS) $(LDFLAGS) \
-		nopenium/server.c nopenium/kms.c $(NPI_SOURCES) magma/sandbox.c $(BUILD_DIR)/orbit-admin.o $(NPI_LIBS) -o "$@"
+CURSOR_SOURCES = nopenium/cursor.c nopenium/cursor_policy.c nopenium/cursor_theme.c nopenium/ncp.c
+CURSOR_HEADERS = nopenium/cursor.h nopenium/cursor_policy.h nopenium/cursor_theme.h nopenium/ncp.h
+CURSOR_CFLAGS ?= $(shell $(PKG_CONFIG) --cflags libpng libzstd)
+CURSOR_LIBS ?= $(shell $(PKG_CONFIG) --libs libpng libzstd) -pthread -lm
+$(BUILD_DIR)/nopenium-server: $(CURSOR_SOURCES) $(CURSOR_HEADERS) nopenium/server.c nopenium/kms.c nopenium/kms.h $(NPI_SOURCES) $(NPI_HEADERS) $(SANDBOX) $(BUILD_DIR)/orbit-admin.o | $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) -D_GNU_SOURCE -Iinclude $(NPI_CFLAGS) $(CURSOR_CFLAGS) $(WARNINGS) $(CFLAGS) $(LDFLAGS) \
+		nopenium/server.c nopenium/kms.c $(NPI_SOURCES) magma/sandbox.c $(BUILD_DIR)/orbit-admin.o $(CURSOR_SOURCES) $(NPI_LIBS) $(CURSOR_LIBS) -o "$@"
 
 $(BUILD_DIR)/test-nopenium: tests/nopenium.c $(NPI_SOURCES) $(NPI_HEADERS) | $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) -D_GNU_SOURCE -Iinclude -Inopenium $(WARNINGS) $(CFLAGS) $(LDFLAGS) \
@@ -325,3 +329,11 @@ sipahi-qemu-probes: $(BUILD_DIR)/sipahi-guest
 
 $(BUILD_DIR)/magma-sandbox.o: magma/sandbox.c include/nopenos/sandbox.h | $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) -Iinclude $(WARNINGS) $(CFLAGS) -c $< -o "$@"
+
+.PHONY: test-cursor
+test-cursor: $(BUILD_DIR)/test-cursor
+	$(PYTHON) tests/cursor_codec.py "$<" assets/cursors/nopenium
+
+$(BUILD_DIR)/test-cursor: tests/cursor.c nopenium/ncp.c nopenium/cursor.c nopenium/cursor_policy.c nopenium/protocol.c $(CURSOR_HEADERS) $(NPI_HEADERS) | $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) -D_GNU_SOURCE -Iinclude -Inopenium $(CURSOR_CFLAGS) $(WARNINGS) $(CFLAGS) -UNDEBUG $(LDFLAGS) \
+		$(filter %.c,$^) $(CURSOR_LIBS) -lcrypto -o "$@"

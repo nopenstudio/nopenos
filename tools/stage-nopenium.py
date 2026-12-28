@@ -9,6 +9,8 @@ import re
 import shutil
 import subprocess
 
+from stage_cursor import stage_cursor
+
 
 def copy(source, root, destination):
     target = root / destination.lstrip("/")
@@ -33,6 +35,8 @@ def stage(args):
     if root.exists():
         raise ValueError(f"select a fresh staging directory: {root}")
     root.mkdir(parents=True)
+    package = Path(__file__).resolve().parents[1] / "assets/cursors/nopenium"
+    stage_cursor(package, root)
     for source, target in (
         (args.server, "/Magma/nopenium-server"),
         (args.engine / "nopenium-desktop", "/Magma/nopenium-desktop"),

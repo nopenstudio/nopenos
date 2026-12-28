@@ -9,10 +9,13 @@
 #define NPI_MAX_H 1200u
 
 enum npi_opcode {
-    NPI_CREATE = 1, NPI_FRAME, NPI_CLOSE, NPI_LAUNCH, NPI_FRAME_DAMAGE,
+    NPI_CREATE = 1, NPI_FRAME, NPI_CLOSE, NPI_LAUNCH, NPI_FRAME_DAMAGE, NPI_CURSOR_DELEGATE = 7,
     NPI_CONFIGURE = 16, NPI_FRAME_DONE, NPI_CLOSED, NPI_ACTIVATE,
     NPI_FOCUS, NPI_POINTER, NPI_KEY, NPI_TEXT, NPI_WHEEL
 };
+/* Feature string after the NUL of damage-v1, negotiated only by the Orbit shell. */
+#define NPI_CURSOR_FEATURE "seat-cursor-v1"
+
 enum npi_pointer { NPI_MOVE = 1, NPI_DOWN, NPI_UP, NPI_MIDDLE };
 enum npi_key {
     NPI_TAB = 1, NPI_ENTER, NPI_SPACE, NPI_BACKSPACE, NPI_DELETE,

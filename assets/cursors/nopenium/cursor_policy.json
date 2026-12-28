@@ -1,0 +1,78 @@
+{
+  "schema": "nopenium.cursor.adaptive.v1",
+  "status": "proposed_unimplemented_defaults",
+  "normal_pointer_dip": 32,
+  "accessibility_pointer_dip_options": [
+    24,
+    32,
+    48,
+    64
+  ],
+  "duration_ms": 4000,
+  "loop": true,
+  "follow_system_reduce_motion": true,
+  "use_original_hotspots_from_manifest": true,
+  "source_variant_selection": [
+    {
+      "state": "idle",
+      "display_multiplier": 1.0,
+      "max_animation_fps": 0,
+      "preferred_source": "32_15fps"
+    },
+    {
+      "state": "moving",
+      "display_multiplier": 1.0,
+      "max_animation_fps": 15,
+      "preferred_source": "32_15fps"
+    },
+    {
+      "state": "fast_movement",
+      "display_multiplier": 1.5,
+      "max_animation_fps": 15,
+      "preferred_source": "64_15fps"
+    },
+    {
+      "state": "shake_detected",
+      "display_multiplier": 2.0,
+      "max_animation_fps": 30,
+      "preferred_source": "128_30fps"
+    },
+    {
+      "state": "strong_shake",
+      "display_multiplier": 3.0,
+      "max_animation_fps": 30,
+      "preferred_source": "512_30fps"
+    },
+    {
+      "state": "high_resolution_preview",
+      "display_multiplier": 4.0,
+      "max_animation_fps": 60,
+      "preferred_source": "1024_60fps"
+    }
+  ],
+  "shake_detection": {
+    "approach": "DPI-normalized pointer velocity + alternating direction reversals + time window (not speed alone)",
+    "min_direction_reversals": 3,
+    "window_ms": 700,
+    "transition_ease_ms": 180,
+    "return_delay_ms": 700,
+    "return_ease_ms": 260,
+    "hysteresis": true,
+    "disable_during_relative_pointer_capture": true,
+    "disable_during_active_drag_by_default": true,
+    "note": "Calibrate thresholds with real device tests; never treat these estimates as verified production values."
+  },
+  "render_policy": {
+    "physical_display_pixels_are_not_source_frame_pixels": true,
+    "render_with_alpha_src_over": true,
+    "phase_continuous_across_quality_switches": true,
+    "never_shift_click_target_during_scale": true,
+    "use_cpu_decode_and_gpu_ring_buffer": true,
+    "gpu_ring_buffer_frames": 4,
+    "avoid_eager_loading_1024x1024x240_frames_into_vram": true,
+    "hardware_cursor_if_supported_else_compositor_overlay": true,
+    "avoid_double_rendering_hw_and_sw_cursor": true,
+    "idle_scene_zero_fps_preserved_outside_cursor_overlay": true,
+    "clamp_frame_rate_to_display_refresh": true
+  }
+}

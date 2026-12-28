@@ -181,10 +181,46 @@ def verify_worker_isolation(serial):
     print("PASS SIPAHI-001 graphical app isolation")
 
 
-def verify_orbit(qmp, guest, out, sipahi=False, scale="1.00", home_only=False):
+def verify_cursor(qmp, guest, out, log, console):
+    log("cursor theme=NCP1")
+    log("cursor backend=compositor damage")
+    log("cursor source=32_15fps")
+    qmp.move(0, 226)
+    time.sleep(.3)
+    qmp.screenshot(out / "cursor-idle.png")
+    for _ in range(8):
+        qmp.move(28, 0)
+        time.sleep(.028)
+    log("cursor-only scanout damage=")
+    if "cursor source=128_30fps" in console() or "cursor source=512_30fps" in console():
+        raise RuntimeError("one-way fast motion activated shake enlargement")
+    time.sleep(.27)
+    for step in range(7):
+        qmp.move((-1 if step % 2 else 1) * 92, 0)
+        time.sleep(.055)
+    time.sleep(.21)
+    qmp.screenshot(out / "cursor-shake.png")
+    log("cursor source=128_30fps")
+    log("cursor source=512_30fps")
+    time.sleep(1.0)
+    latest = console().rsplit("cursor source=", 1)[-1]
+    if not latest.startswith("32_15fps"):
+        raise RuntimeError("cursor did not return to the idle source")
+    qmp.screenshot(out / "cursor-settled.png")
+    temporary = out / "cursor.ppm"
+    region = (785, 584, 115, 35)
+    settled = qmp.region(temporary, *region)
+    time.sleep(.2)
+    if qmp.region(temporary, *region) != settled:
+        raise RuntimeError("idle cursor pixels keep changing")
+    temporary.unlink()
+    print("PASS QEMU clamped absolute pointer, one-way movement, shake escalation, idle and cursor-only damage")
+
+
+def verify_orbit(qmp, guest, out, sipahi=False, scale="1.00", home_only=False, cursor_probe=False):
     serial = out / "serial.log"
     temporary = out / "pixel.ppm"
-    position = [20, 20]
+    position = [640, 360]
 
     def console():
         return serial.read_text(errors="replace")
@@ -216,6 +252,8 @@ def verify_orbit(qmp, guest, out, sipahi=False, scale="1.00", home_only=False):
     await_condition(home_visible, "Ev scanout", guest, timeout=120)
     if home_only:
         qmp.screenshot(out / "orbit-home.png")
+        if cursor_probe:
+            verify_cursor(qmp, guest, out, log, console)
         temporary.unlink()
         print(f"PASS QEMU Ev 1280x720 scale={scale}")
         return
@@ -344,7 +382,10 @@ def main():
     parser.add_argument("--scale", choices=("1.00", "1.25", "1.50"), default="1.00")
     parser.add_argument("--home-only", action="store_true", help="capture the Orbit Ev screen at the selected DPI")
     parser.add_argument("--sipahi", action="store_true", help="require Orbit isolation and the separate Us session")
+    parser.add_argument("--cursor-probe", action="store_true", help="exercise the NCP1 cursor in a software-cursor test guest")
     args = parser.parse_args()
+    if args.cursor_probe and not (args.orbit and args.home_only):
+        parser.error("--cursor-probe requires --orbit and --home-only")
     if args.sipahi and not args.orbit:
         parser.error("--sipahi requires --orbit")
     if (args.home_only or args.scale != "1.00") and not args.orbit:
@@ -370,7 +411,7 @@ def main():
                 await_condition(monitor.exists, "QMP socket", guest)
                 with Qmp(monitor) as qmp:
                     if args.orbit:
-                        verify_orbit(qmp, guest, out, args.sipahi, args.scale, args.home_only)
+                        verify_orbit(qmp, guest, out, args.sipahi, args.scale, args.home_only, args.cursor_probe)
                     else:
                         verify(qmp, guest, out)
                     try:

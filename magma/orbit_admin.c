@@ -542,8 +542,11 @@ static void serve(int fd,pid_t client,pid_t graphics,int lifetime)
             break;
         if (signals[2].revents & POLLIN) {
             struct signalfd_siginfo info;
-            (void)read(child_events,&info,sizeof(info));
-            reap_workers(workers);
+            ssize_t bytes=read(child_events,&info,sizeof(info));
+            if (bytes==(ssize_t)sizeof(info))
+                reap_workers(workers);
+            else if (bytes<0 && errno!=EAGAIN && errno!=EINTR)
+                break;
         }
         if (!(signals[0].revents & POLLIN))
             continue;

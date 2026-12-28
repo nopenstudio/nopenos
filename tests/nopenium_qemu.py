@@ -207,8 +207,10 @@ def verify_orbit(qmp, guest, out, sipahi=False, scale="1.00", home_only=False):
     log("nopenium-orbit: uid=2100 Vulkan=")
     log(f"nopenium-orbit: surface=1 1280x720 scale={scale}")
     # The chrome appears only after the first Orbit frame reaches scanout.
+    sidebar_sample_y = round(84 + 65 * float(scale))
+
     def home_visible():
-        r, g, b = qmp.pixel(temporary, 150, 164)
+        r, g, b = qmp.pixel(temporary, 150, sidebar_sample_y)
         return r > 95 and r > 2 * g and r > 2 * b
 
     await_condition(home_visible, "Ev scanout", guest, timeout=120)

@@ -6,6 +6,10 @@
 #include <sys/types.h>
 
 enum { NPI_SHELL, NPI_APP, NPI_CLIENTS };
+enum {
+    NPI_MESSAGES_PER_SECOND = 240,
+    NPI_CLIENT_SHM_BYTES = NPI_MAX_W * NPI_MAX_H * 4
+};
 
 struct npi_client {
     int socket;
@@ -14,6 +18,8 @@ struct npi_client {
     bool invited;
     const uint32_t *pixels;
     size_t bytes;
+    uint64_t rate_window;
+    unsigned messages;
 };
 
 struct npi_session {

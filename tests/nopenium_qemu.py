@@ -3,6 +3,7 @@
 
 import argparse
 import json
+import re
 import socket
 import subprocess
 import time
@@ -151,7 +152,35 @@ def verify(qmp, guest, out):
     print("PASS NopenOS QEMU: DRM/KMS, two native clients, Turkish input, Runtime theme/text, 1.25 DPI and close/reopen")
 
 
-def verify_orbit(qmp, guest, out):
+def verify_worker_isolation(serial):
+    shell = re.search(r"nopenium-orbit: uid=2100 Vulkan=.* net=net:\[(\d+)\]", serial)
+    if not shell:
+        raise RuntimeError("SIPAHI-001 graphical app isolation: missing shell network namespace")
+    workers = {}
+    for row in re.finditer(
+        r"SIPAHI-001 Orbit worker pid=(\d+) uid=(\d+) gid=(\d+) net=net:\[(\d+)\] "
+        r"seccomp=(\d+) cgroup=/MagmaApps/(\d+) pids.max=(\d+) memory.max=(\d+)", serial
+    ):
+        pid, uid, gid, net, seccomp, group, pids, memory = map(int, row.groups())
+        if (uid >= 61001 and gid == uid == group and net and net != int(shell[1]) and
+                seccomp == 2 and pids == 64 and memory == 268435456):
+            workers[pid] = (uid, net, row[0])
+    launched = {}
+    for name in ("NopenApps", "Not Defteri"):
+        row = re.search(rf"nopenium-orbit: child=(\d+) {name} Vulkan surface ready \(private snapshot\)", serial)
+        if not row or int(row[1]) not in workers:
+            raise RuntimeError(f"SIPAHI-001 graphical app isolation: missing sandbox or Vulkan frame for {name}")
+        if f"child={row[1]} {name} close requested" in serial or f"Magma: Orbit worker pid={row[1]} " in serial:
+            raise RuntimeError(f"SIPAHI-001 graphical app isolation: {name} exited before both workers were ready")
+        launched[name] = workers[int(row[1])]
+    first, second = launched.values()
+    if first[0] == second[0] or first[1] == second[1]:
+        raise RuntimeError("SIPAHI-001 graphical app isolation: workers share identity or network namespace")
+    print(first[2], second[2], sep="\n")
+    print("PASS SIPAHI-001 graphical app isolation")
+
+
+def verify_orbit(qmp, guest, out, sipahi=False):
     serial = out / "serial.log"
     temporary = out / "pixel.ppm"
     position = [20, 20]
@@ -208,6 +237,9 @@ def verify_orbit(qmp, guest, out):
     drawn(*menu_region, before, "reopened applications menu")
     click(100, 160)
     log("fullscreen Not Defteri ready")
+    if sipahi:
+        verify_worker_isolation(console())
+        log("PASS SIPAHI-001 separate Us session")
 
     def focus_notes():
         if "Notlar input focused" in console():
@@ -296,7 +328,10 @@ def main():
         parser.add_argument(f"--{name}", type=Path, required=True)
     parser.add_argument("--roms", type=Path)
     parser.add_argument("--orbit", action="store_true")
+    parser.add_argument("--sipahi", action="store_true", help="require Orbit isolation and the separate Us session")
     args = parser.parse_args()
+    if args.sipahi and not args.orbit:
+        parser.error("--sipahi requires --orbit")
     out = args.out.resolve()
     out.mkdir(parents=True, exist_ok=False)
     monitor = out / "qmp.sock"
@@ -315,8 +350,10 @@ def main():
             try:
                 await_condition(monitor.exists, "QMP socket", guest)
                 with Qmp(monitor) as qmp:
-                    verify_session = verify_orbit if args.orbit else verify
-                    verify_session(qmp, guest, out)
+                    if args.orbit:
+                        verify_orbit(qmp, guest, out, args.sipahi)
+                    else:
+                        verify(qmp, guest, out)
                     try:
                         qmp.call("quit")
                     except RuntimeError:

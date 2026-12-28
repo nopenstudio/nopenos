@@ -34,8 +34,8 @@ def stage(args):
         raise ValueError(f"select a fresh staging directory: {root}")
     root.mkdir(parents=True)
     for source, target in (
-        (args.server, "/sbin/nopenium-server"),
-        (args.engine / "nopenium-desktop", "/bin/nopenium-desktop"),
+        (args.server, "/Magma/nopenium-server"),
+        (args.engine / "nopenium-desktop", "/Magma/nopenium-desktop"),
         (args.engine / "runtime/build/libnopen_runtime.so", "/usr/lib/libnopen_runtime.so"),
         (args.icd, "/usr/lib/nopenium-vulkan.so"),
     ):
@@ -43,7 +43,7 @@ def stage(args):
         dynamic_dependencies(source, root)
     if args.orbit_engine:
         orbit = args.orbit_engine / "nopenium-orbit"
-        copy(orbit, root, "/bin/nopenium-orbit")
+        copy(orbit, root, "/Magma/nopenium-orbit")
         dynamic_dependencies(orbit, root)
         copy(args.orbit_engine / "runtime/build/libnopen_runtime.so", root, "/usr/lib/libnopen_runtime.so")
     copy(args.busybox, root, "/bin/busybox")
@@ -54,6 +54,17 @@ def stage(args):
         copy(args.engine / package, root, f"/usr/share/nopenium/{package}")
     if args.orbit_engine:
         copy(args.orbit_engine / "launch.app", root, "/usr/share/nopenium/launch.app")
+    probes = []
+    if args.sipahi_probes:
+        test_source = Path(__file__).resolve().parents[1] / "tests"
+        for source, target in (
+            (args.sipahi_probes / "sipahi-guest", "sipahi-guest"),
+            (args.sipahi_probes / "sipahi-us/nopenruntime", "sipahi-us-runtime"),
+            (args.sipahi_probes / "sipahi-us/kabuk-us.app", "kabuk-us.app"),
+            (test_source / "sipahi-us-session.sh", "sipahi-us-session"),
+        ):
+            copy(source, root, f"/Magma/{target}")
+        probes = ["/Magma/sipahi-guest || exit 1", "/Magma/sipahi-us-session &"]
     xkb = root / "usr/share/X11/xkb"
     xkb.parent.mkdir(parents=True, exist_ok=True)
     shutil.copytree(args.xkb, xkb)
@@ -75,7 +86,7 @@ def stage(args):
         with data, target.open("wb") as output:
             shutil.copyfileobj(data, output)
         modules.append(f"/bin/busybox insmod /usr/lib/nopenium-modules/{target.name} || exit 1")
-    start = root / "sbin/nopenium-start"
+    start = root / "Magma/nopenium-start"
     start.write_text("\n".join([
         "#!/bin/busybox sh",
         "export PATH=/bin:/sbin",
@@ -88,7 +99,8 @@ def stage(args):
         "    export XCOMPOSEFILE=/usr/share/nopenium/Compose",
         "fi",
         *modules,
-        'exec /sbin/nopenium-server "$@"',
+        *probes,
+        'exec /Magma/nopenium-server "$@"',
         "",
     ]), encoding="ascii")
     start.chmod(0o755)
@@ -100,6 +112,10 @@ if __name__ == "__main__":
         parser.add_argument(f"--{name}", type=Path, required=True)
     parser.add_argument("--compose", type=Path)
     parser.add_argument("--orbit-engine", type=Path)
+    parser.add_argument("--sipahi-probes", type=Path)
     parser.add_argument("--vulkan-api", required=True)
     parser.add_argument("--module", type=Path, action="append", default=[])
-    stage(parser.parse_args())
+    args = parser.parse_args()
+    if args.sipahi_probes and not args.orbit_engine:
+        parser.error("--sipahi-probes requires --orbit-engine")
+    stage(args)

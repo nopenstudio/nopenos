@@ -72,7 +72,7 @@ def main():
         invalid = work / "invalid.app"
         invalid.write_bytes(b"not a NopenScript package")
 
-        unprivileged = rb"nopenruntime: running boot app uid=65534 gid=65534"
+        unprivileged = rb"nopenruntime: running boot app uid=(6[1-4]\d{3}) gid=\1"
         for package, expected in [
             (None, [rb"nopenruntime: no boot app"]),
             (fixture, [unprivileged, rb"nopenruntime: tut\[\d+\] = 8",

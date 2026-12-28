@@ -65,7 +65,14 @@ if(NPA_RUNTIME_DIR)
         add_library(nopen_os_${provider} SHARED sdk/plugin.c)
         target_include_directories(nopen_os_${provider} PRIVATE "${NPA_RUNTIME_DIR}/src")
         target_compile_definitions(nopen_os_${provider} PRIVATE NPA_PLUGIN_PROVIDER="os.${provider}")
-        target_link_libraries(nopen_os_${provider} PRIVATE nopen_api1_script)
+        if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+            # The host that calls npa_script_load already links the SDK.
+            # Resolve npa_script_module there, without loading another DSO.
+            target_include_directories(nopen_os_${provider} PRIVATE include)
+            target_link_options(nopen_os_${provider} PRIVATE -nostartfiles -Wl,-z,relro,-z,now,-z,noexecstack)
+        else()
+            target_link_libraries(nopen_os_${provider} PRIVATE nopen_api1_script)
+        endif()
         set_target_properties(nopen_os_${provider} PROPERTIES
             C_STANDARD 11 C_STANDARD_REQUIRED ON C_EXTENSIONS OFF
             BUILD_RPATH_USE_ORIGIN ON)

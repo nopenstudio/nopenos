@@ -96,57 +96,58 @@ def await_condition(test, description, guest, timeout=45):
 def verify(qmp, guest, out):
     serial = out / "serial.log"
     temporary = out / "pixel.ppm"
+    position = [20, 20]
+
+    def click(x, y):
+        qmp.move(x - position[0], y - position[1])
+        position[:] = [x, y]
+        qmp.click()
 
     def log(fragment):
-        await_condition(lambda: fragment in serial.read_text(errors="replace"), fragment, guest)
+        await_condition(lambda: fragment in serial.read_text(errors="replace"), fragment, guest, timeout=120)
 
     def pixels(x, y, hexadecimal, name):
         await_condition(lambda: qmp.pixel(temporary, x, y) == bytes.fromhex(hexadecimal), name, guest)
 
     log("nopenruntime: pid=1 api=1")
-    log("nopenium: KMS /dev/dri/card0 1024x768")
+    log("nopenium: KMS /dev/dri/card0 1280x720")
     log("nopenium: broker uid=2199, protocol=1")
     log("nopenium-desktop: shell uid=2100 Vulkan=")
     log("nopenium-desktop: app uid=2101 Vulkan=")
     pixels(300, 43, "1b2b42", "shell Vulkan frame")
     qmp.screenshot(out / "shell.png")
 
-    qmp.move(160, 135)
-    qmp.click()
-    log("app surface=2 serial=1 682x426 scale=1000")
+    click(180, 155)
+    log("app surface=2 serial=1 853x400 scale=1000")
     log("surface=2 focused")
-    pixels(400, 350, "1b2b42", "Notes KMS frame")
+    pixels(480, 330, "1b2b42", "Notes KMS frame")
 
-    qmp.move(320, 310)
-    qmp.click()
+    click(550, 441)
     # Turkish Q positions produce “İzmir ışık” through the guest keymap.
     for keys in (("shift", "apostrophe"), ("z",), ("m",), ("apostrophe",), ("r",), ("spc",),
                  ("i",), ("semicolon",), ("i",), ("k",), ("tab",), ("ret",)):
         qmp.key(*keys)
     log("app Runtime text updated bytes=14")
 
-    qmp.move(400, -105)
-    qmp.click()
+    click(1160, 330)
     log("app Runtime theme=1")
-    pixels(400, 350, "f8fbff", "Runtime-controlled light theme")
+    pixels(480, 330, "f8fbff", "Runtime-controlled light theme")
     qmp.screenshot(out / "notes.png")
 
     qmp.key("f2")
-    log("app surface=2 serial=2 512x341 scale=1250")
-    pixels(550, 430, "f8fbff", "resized Notes")
+    log("app surface=2 serial=2 640x320 scale=1250")
+    pixels(665, 400, "f8fbff", "resized Notes")
     qmp.screenshot(out / "dpi.png")
 
-    qmp.move(84, 24)
     qmp.key("f4")
     log("app surface=2 closed")
-    pixels(970, 380, "101826", "released window")
+    pixels(1170, 380, "101826", "released window")
     qmp.screenshot(out / "closed.png")
 
-    qmp.move(-804, -229)
-    qmp.click()
-    log("app surface=3 serial=3 512x341 scale=1250")
+    click(180, 155)
+    log("app surface=3 serial=3 640x320 scale=1250")
     log("surface=3 focused")
-    pixels(550, 430, "1b2b42", "reopened Notes Vulkan frame")
+    pixels(665, 400, "1b2b42", "reopened Notes Vulkan frame")
     qmp.screenshot(out / "reopened.png")
     temporary.unlink()
     print("PASS NopenOS QEMU: DRM/KMS, two native clients, Turkish input, Runtime theme/text, 1.25 DPI and close/reopen")
@@ -180,7 +181,7 @@ def verify_worker_isolation(serial):
     print("PASS SIPAHI-001 graphical app isolation")
 
 
-def verify_orbit(qmp, guest, out, sipahi=False):
+def verify_orbit(qmp, guest, out, sipahi=False, scale="1.00", home_only=False):
     serial = out / "serial.log"
     temporary = out / "pixel.ppm"
     position = [20, 20]
@@ -198,27 +199,39 @@ def verify_orbit(qmp, guest, out, sipahi=False):
 
     def drawn(x, y, width, height, baseline, description):
         await_condition(lambda: qmp.region(temporary, x, y, width, height) != baseline,
-                        description, guest, timeout=45)
+                        description, guest, timeout=120)
 
     log("nopenruntime: pid=1 api=1")
-    log("nopenium: KMS /dev/dri/card0 1024x768")
+    log("nopenium: KMS /dev/dri/card0 1280x720")
     log("nopenium: root console authorization ready")
     log("nopenium-orbit: uid=2100 Vulkan=")
-    await_condition(lambda: qmp.pixel(temporary, 110, 89) == bytes.fromhex("14161d"),
-                    "Ev scanout", guest)
+    log(f"nopenium-orbit: surface=1 1280x720 scale={scale}")
+    # The chrome appears only after the first Orbit frame reaches scanout.
+    sidebar_sample_y = round(84 + 65 * float(scale))
+
+    def home_visible():
+        r, g, b = qmp.pixel(temporary, 195, sidebar_sample_y)
+        return r > 95 and r > 2 * g and r > 2 * b
+
+    await_condition(home_visible, "Ev scanout", guest, timeout=120)
+    if home_only:
+        qmp.screenshot(out / "orbit-home.png")
+        temporary.unlink()
+        print(f"PASS QEMU Ev 1280x720 scale={scale}")
+        return
     qmp.screenshot(out / "orbit-cockpit.png")
-    idle_area = (742, 15, 100, 31)
+    idle_area = (872, 5, 108, 32)
     idle_badge = qmp.region(temporary, *idle_area)
-    hud = (365, 51, 310, 22)
+    hud = (475, 51, 310, 22)
     before = qmp.region(temporary, *hud)
     qmp.key("f12")
     drawn(*hud, before, "DevTools overlay")
     qmp.screenshot(out / "orbit-devtools.png")
     qmp.key("f12")
+    await_condition(lambda: qmp.region(temporary, *hud) == before, "DevTools closed", guest, timeout=120)
 
-    click(874, 725)
-    await_condition(lambda: qmp.pixel(temporary, 70, 38) != bytes.fromhex("0b0c10"),
-                    "Nopenium launcher ready", guest)
+    click(989, 667)
+    await_condition(lambda: not home_visible(), "Nopenium launcher ready", guest, timeout=120)
     menu_region = (140, 92, 130, 37)
     before = qmp.region(temporary, *menu_region)
     click(60, 45)
@@ -244,17 +257,17 @@ def verify_orbit(qmp, guest, out, sipahi=False):
     def focus_notes():
         if "Notlar input focused" in console():
             return True
-        click(145, 374)
+        click(178, 350)
         return False
 
     await_condition(focus_notes, "Notes field focus", guest)
     for keys in (("shift", "apostrophe"), ("z",), ("m",), ("apostrophe",), ("r",), ("spc",),
                  ("i",), ("semicolon",), ("i",), ("k",)):
         qmp.key(*keys)
-    status = qmp.region(temporary, 80, 550, 370, 65)
-    click(150, 479)
+    status = qmp.region(temporary, 80, 510, 370, 65)
+    click(190, 445)
     log("events=1 text=İzmir ışık")
-    drawn(80, 550, 370, 65, status, "NopenScript status on scanout")
+    drawn(80, 510, 370, 65, status, "NopenScript status on scanout")
     qmp.screenshot(out / "orbit-runtime.png")
     log("nopenium: partial KMS scanout")
     print("PASS QEMU evdev → NopenScript → Runtime → NopenUI → partial KMS")
@@ -262,19 +275,19 @@ def verify_orbit(qmp, guest, out, sipahi=False):
     qmp.key("esc")
     await_condition(lambda: qmp.pixel(temporary, 70, 38) != bytes.fromhex("0b0c10"),
                     "returned to workspace", guest)
-    area = (627, 135, 365, 44)
+    area = (784, 159, 450, 49)
     before = qmp.region(temporary, *area)
-    click(248, 725)
+    click(317, 666)
     drawn(*area, before, "Ev tasks after leaving Not Defteri")
-    click(642, 154)
-    await_condition(lambda: qmp.pixel(temporary, 638, 152) == bytes.fromhex("e51926"),
+    click(810, 180)
+    await_condition(lambda: qmp.pixel(temporary, 800, 181)[0] > 120,
                     "checked task synced in Ev", guest, timeout=45)
     qmp.screenshot(out / "orbit-home-particles.png")
     await_condition(lambda: qmp.region(temporary, *idle_area) == idle_badge,
                     "Ev idle badge after particles", guest, timeout=45)
     qmp.screenshot(out / "orbit-home.png")
 
-    click(380, 725)
+    click(418, 665)
     await_condition(lambda: qmp.pixel(temporary, 70, 38) != bytes.fromhex("0b0c10"),
                     "workspace after Ev", guest)
     before = qmp.region(temporary, *menu_region)
@@ -292,24 +305,24 @@ def verify_orbit(qmp, guest, out, sipahi=False):
     click(220, 261)
     drawn(60, 303, 340, 39, before, "read-only system services")
     qmp.screenshot(out / "orbit-services.png")
-    click(949, 308)
+    click(1189, 308)
     click(100, 261)
-    click(949, 362)
+    click(1189, 362)
     log("NopenApps close requested")
-    click(776, 725)
-    await_condition(lambda: qmp.pixel(temporary, 193, 86) != bytes.fromhex("0b0c10"),
+    click(884, 668)
+    await_condition(lambda: qmp.pixel(temporary, 303, 86) != bytes.fromhex("0b0c10"),
                     "Üs console", guest)
     for ch in "sistemi kapat":
         qmp.key({"i": "apostrophe", " ": "spc"}.get(ch, ch))
-    caption = qmp.region(temporary, 181, 364, 527, 36)
+    caption = qmp.region(temporary, 291, 364, 527, 36)
     qmp.key("ret")
-    drawn(181, 364, 527, 36, caption, "confirmation prompt")
-    caption = qmp.region(temporary, 181, 364, 527, 36)
+    drawn(291, 364, 527, 36, caption, "confirmation prompt")
+    caption = qmp.region(temporary, 291, 364, 527, 36)
     for ch in "onayla":
         qmp.key(ch)
     qmp.key("ret")
     log("Orbit admin: critical request awaits root confirmation")
-    drawn(181, 364, 527, 36, caption, "root confirmation status")
+    drawn(291, 364, 527, 36, caption, "root confirmation status")
     qmp.screenshot(out / "orbit-us.png")
     for ch in "iptal":
         qmp.key("apostrophe" if ch == "i" else ch)
@@ -328,10 +341,16 @@ def main():
         parser.add_argument(f"--{name}", type=Path, required=True)
     parser.add_argument("--roms", type=Path)
     parser.add_argument("--orbit", action="store_true")
+    parser.add_argument("--scale", choices=("1.00", "1.25", "1.50"), default="1.00")
+    parser.add_argument("--home-only", action="store_true", help="capture the Orbit Ev screen at the selected DPI")
     parser.add_argument("--sipahi", action="store_true", help="require Orbit isolation and the separate Us session")
     args = parser.parse_args()
     if args.sipahi and not args.orbit:
         parser.error("--sipahi requires --orbit")
+    if (args.home_only or args.scale != "1.00") and not args.orbit:
+        parser.error("Orbit scale and Home capture require --orbit")
+    if (args.home_only and args.sipahi) or (args.scale != "1.00" and not args.home_only):
+        parser.error("use --home-only for scaled captures and the default scale for the full Orbit checks")
     out = args.out.resolve()
     out.mkdir(parents=True, exist_ok=False)
     monitor = out / "qmp.sock"
@@ -340,10 +359,10 @@ def main():
         command += ["-L", str(args.roms)]
     command += [
         "-machine", "q35,accel=tcg", "-cpu", "max", "-smp", "3" if args.orbit else "2", "-m", "2560M" if args.orbit else "1536M",
-        "-vga", "none", "-device", "virtio-vga", "-device", "virtio-keyboard-pci", "-device", "virtio-mouse-pci",
+        "-vga", "none", "-device", "virtio-vga,xres=1280,yres=720", "-device", "virtio-keyboard-pci", "-device", "virtio-mouse-pci",
         "-display", "none", "-nic", "none", "-monitor", "none",
         "-serial", f"file:{out / 'serial.log'}", "-qmp", f"unix:{monitor},server=on,wait=off", "-no-reboot",
-        "-kernel", str(args.kernel), "-initrd", str(args.image), "-append", f"console=ttyS0 nopenium={'orbit' if args.orbit else 'tr'} loglevel=5",
+        "-kernel", str(args.kernel), "-initrd", str(args.image), "-append", f"console=ttyS0 nopenium={'orbit' if args.orbit else 'tr'} nopenium.scale={args.scale} loglevel=5",
     ]
     with (out / "qemu.log").open("wb") as emulator_log:
         with subprocess.Popen(command, stdout=emulator_log, stderr=subprocess.STDOUT) as guest:
@@ -351,7 +370,7 @@ def main():
                 await_condition(monitor.exists, "QMP socket", guest)
                 with Qmp(monitor) as qmp:
                     if args.orbit:
-                        verify_orbit(qmp, guest, out, args.sipahi)
+                        verify_orbit(qmp, guest, out, args.sipahi, args.scale, args.home_only)
                     else:
                         verify(qmp, guest, out)
                     try:

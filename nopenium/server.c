@@ -402,6 +402,9 @@ int main(int argc, char **argv)
     sigaction(SIGTERM, &action, NULL);
     const char *layout = argc >= 2 && strcmp(argv[1], "tr") == 0 ? "tr" : "us";
     session.orbit = argc == 3 && !strcmp(argv[2], "orbit");
+    const char *dpi = getenv("NOPENIUM_SCALE");
+    if (session.orbit && dpi)
+        session.shell_dpi = !strcmp(dpi, "1.25") ? 1250 : !strcmp(dpi, "1.50") ? 1500 : 1000;
     const char *shell = session.orbit ? MAGMA_ROOT "/nopenium-orbit" : CLIENT_PATH;
     int status = 1, health = -1;
     const char *health_descriptor = getenv("NOPEN_OTA_HEALTH_FD");

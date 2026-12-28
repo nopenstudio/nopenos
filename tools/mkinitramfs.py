@@ -53,7 +53,8 @@ def build_image(destination, runtime, ctl, boot_app=None, overlay=None):
             if stat.S_ISDIR(mode):
                 entries.append((name, stat.S_IFDIR | 0o755, b"", 0, 0))
             elif stat.S_ISREG(mode):
-                entries.append((name, stat.S_IFREG | (0o755 if mode & 0o111 else 0o644), source.read_bytes(), 0, 0))
+                permissions = 0o755 if mode & 0o111 else 0o644 if mode & 0o222 else 0o444
+                entries.append((name, stat.S_IFREG | permissions, source.read_bytes(), 0, 0))
             else:
                 raise ValueError(f"overlay accepts only directories and regular files: {name}")
     entries.append(("TRAILER!!!", 0, b"", 0, 0))

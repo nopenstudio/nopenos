@@ -68,17 +68,20 @@ static bool find_output(struct npi_kms *kms, const drmModeRes *resources)
         if (!connector)
             continue;
         if (connector->connection == DRM_MODE_CONNECTED) {
-            int chosen = -1;
+            int chosen = -1, priority = -1;
             for (int j = 0; j < connector->count_modes; ++j) {
                 drmModeModeInfo mode = connector->modes[j];
                 if (mode.hdisplay < 640 || mode.vdisplay < 480 || mode.hdisplay > NPI_MAX_W ||
                     mode.vdisplay > NPI_MAX_H)
                     continue;
-                if (chosen < 0 || (mode.type & DRM_MODE_TYPE_PREFERRED))
+                int rank = (mode.type & DRM_MODE_TYPE_PREFERRED) != 0;
+                if (mode.hdisplay * 9u == mode.vdisplay * 16u)
+                    rank += 2;
+                if (mode.hdisplay == 1280 && mode.vdisplay == 720)
+                    rank += 4;
+                if (rank > priority) {
+                    priority = rank;
                     chosen = j;
-                if (mode.hdisplay == 1024 && mode.vdisplay == 768) {
-                    chosen = j;
-                    break;
                 }
             }
             if (chosen >= 0) {

@@ -185,7 +185,7 @@ static pid_t start_nopenium(const sigset_t *previous, int health_fd, bool data_m
     fclose(file);
     if (!read)
         return 0;
-    const char *layout = NULL, *mode = NULL;
+    const char *layout = NULL, *mode = NULL, *scale = "1.00";
     char *save = NULL;
     for (char *word = strtok_r(command, " \t\r\n", &save); word;
          word = strtok_r(NULL, " \t\r\n", &save)) {
@@ -197,6 +197,10 @@ static pid_t start_nopenium(const sigset_t *previous, int health_fd, bool data_m
             layout = "tr";
             mode = "orbit";
         }
+        if (strcmp(word, "nopenium.scale=1.25") == 0)
+            scale = "1.25";
+        if (strcmp(word, "nopenium.scale=1.50") == 0)
+            scale = "1.50";
         if (strcmp(word, "nopenium=off") == 0)
             return 0;
     }
@@ -216,6 +220,8 @@ static pid_t start_nopenium(const sigset_t *previous, int health_fd, bool data_m
         if (data_mounted &&
             (setenv("NOPENIUM_NOTES_FILE", KABUK_ORBIT_HOME "/notes.db", 1) < 0 ||
              setenv("NOPENIUM_DATA_PATH", KABUK_USERS, 1) < 0))
+            _exit(125);
+        if (setenv("NOPENIUM_SCALE", scale, 1) < 0)
             _exit(125);
         execl(MAGMA_ROOT "/nopenium-start", "nopenium-start", layout, mode, (char *)NULL);
         perror("nopenruntime: nopenium start");

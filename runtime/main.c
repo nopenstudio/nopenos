@@ -1,6 +1,8 @@
 #include "app.h"
 #include "nopen_shell_api4.h"
 #include "nopenos/system.h"
+#include "nopenos/roots.h"
+#include "nopenos/sandbox.h"
 
 #include <errno.h>
 #include <fcntl.h>
@@ -20,9 +22,7 @@
 #include <time.h>
 #include <unistd.h>
 
-#define BOOT_APP "/etc/nopenos/boot.app"
-#define BOOT_APP_UID 65534
-#define BOOT_APP_GID 65534
+#define BOOT_APP MAGMA_ROOT "/boot.app"
 
 static const int init_signals[] = {SIGCHLD, SIGTERM, SIGUSR1};
 
@@ -113,7 +113,7 @@ static void report_hardware(void)
     }
 }
 
-static void run_boot_app(const sigset_t *previous)
+static void run_boot_app(const sigset_t *previous, uid_t uid)
 {
     struct sigaction action = {.sa_handler = SIG_DFL};
     sigemptyset(&action.sa_mask);
@@ -123,12 +123,13 @@ static void run_boot_app(const sigset_t *previous)
             _exit(EXIT_FAILURE);
         }
     }
-    if (sigprocmask(SIG_SETMASK, previous, NULL) == -1 ||
-        setgroups(0, NULL) == -1 ||
-        setresgid(BOOT_APP_GID, BOOT_APP_GID, BOOT_APP_GID) == -1 ||
-        setresuid(BOOT_APP_UID, BOOT_APP_UID, BOOT_APP_UID) == -1 ||
-        prctl(PR_SET_NO_NEW_PRIVS, 1L, 0L, 0L, 0L) == -1) {
-        perror("nopenruntime: prepare boot app");
+    if (sigprocmask(SIG_SETMASK, previous, NULL) == -1) {
+        perror("nopenruntime: reset app signal mask");
+        _exit(EXIT_FAILURE);
+    }
+    int status = magma_sandbox_enter(uid, false, MAGMA_PROFILE_A);
+    if (status < 0) {
+        fprintf(stderr, "SIPAHI-001: prepare boot app: %s\n", strerror(-status));
         _exit(EXIT_FAILURE);
     }
 
@@ -137,7 +138,7 @@ static void run_boot_app(const sigset_t *previous)
     _exit(nopenos_run_app(BOOT_APP, NULL));
 }
 
-static pid_t start_boot_app(const sigset_t *previous)
+static pid_t start_boot_app(const sigset_t *previous, uid_t *next, uid_t *active)
 {
     struct stat file;
     if (lstat(BOOT_APP, &file) == -1) {
@@ -152,13 +153,23 @@ static pid_t start_boot_app(const sigset_t *previous)
         return 0;
     }
 
+    if (*next > MAGMA_BOOT_UID_LAST)
+        return 0;
+    uid_t uid = (*next)++;
+    int status = magma_app_cgroup_create(uid);
+    if (status < 0) {
+        fprintf(stderr, "SIPAHI-001: app cgroup: %s\n", strerror(-status));
+        return 0;
+    }
     pid_t child = fork();
     if (child == -1) {
         perror("nopenruntime: fork boot app");
+        magma_app_cgroup_remove(uid);
         return 0;
     }
     if (child == 0)
-        run_boot_app(previous);
+        run_boot_app(previous, uid);
+    *active = uid;
     return child;
 }
 
@@ -203,10 +214,10 @@ static pid_t start_nopenium(const sigset_t *previous, int health_fd, bool data_m
                 _exit(125);
         }
         if (data_mounted &&
-            (setenv("NOPENIUM_NOTES_FILE", "/data/user-2100/notes.db", 1) < 0 ||
-             setenv("NOPENIUM_DATA_PATH", "/data", 1) < 0))
+            (setenv("NOPENIUM_NOTES_FILE", KABUK_ORBIT_HOME "/notes.db", 1) < 0 ||
+             setenv("NOPENIUM_DATA_PATH", KABUK_USERS, 1) < 0))
             _exit(125);
-        execl("/sbin/nopenium-start", "nopenium-start", layout, mode, (char *)NULL);
+        execl(MAGMA_ROOT "/nopenium-start", "nopenium-start", layout, mode, (char *)NULL);
         perror("nopenruntime: nopenium start");
         _exit(126);
     }
@@ -251,7 +262,7 @@ static void ota_commit_after_present(int health_fd)
         perror("nopenruntime: start OTA health monitor");
 }
 
-static void reap_children(pid_t *boot_app, pid_t *nopenium)
+static void reap_children(pid_t *boot_app, pid_t *nopenium, uid_t *app_uid)
 {
     int status;
     pid_t child;
@@ -271,6 +282,8 @@ static void reap_children(pid_t *boot_app, pid_t *nopenium)
         if (child != *boot_app)
             continue;
         *boot_app = 0;
+        magma_app_cgroup_remove(*app_uid);
+        *app_uid = 0;
         if (WIFEXITED(status))
             fprintf(stderr, "nopenruntime: boot app exited status=%d\n", WEXITSTATUS(status));
         else if (WIFSIGNALED(status))
@@ -294,7 +307,7 @@ static void stop_nopenium(pid_t child)
         perror("nopenruntime: force stop nopenium");
 }
 
-static void shut_down(pid_t *boot_app, pid_t nopenium, int signal)
+static void shut_down(pid_t *boot_app, pid_t nopenium, int signal, uid_t app_uid)
 {
     if (*boot_app > 0) {
         if (kill(*boot_app, SIGKILL) == -1 && errno != ESRCH)
@@ -303,6 +316,7 @@ static void shut_down(pid_t *boot_app, pid_t nopenium, int signal)
             continue;
         *boot_app = 0;
     }
+    magma_app_cgroup_remove(app_uid);
     stop_nopenium(nopenium);
     sync();
     if (reboot(signal == SIGTERM ? RB_POWER_OFF : RB_AUTOBOOT) == -1)
@@ -321,13 +335,35 @@ static void init_system(void)
     }
 
     bool ready = mount_filesystems();
-    pid_t boot_app = 0, nopenium = 0;
     if (ready) {
+        int lock = magma_lock_roots();
+        if (lock < 0) {
+            fprintf(stderr, "SIPAHI-001: system mounts: %s\n", strerror(-lock));
+            ready = false;
+        }
+    }
+    pid_t boot_app = 0, nopenium = 0;
+    uid_t next_app_uid = MAGMA_APP_UID_FIRST, boot_app_uid = 0;
+    if (ready) {
+        int oom = magma_oom_score(-1000);
+        if (oom < 0)
+            fprintf(stderr, "SIPAHI-001: Magma oom_score_adj: %s\n", strerror(-oom));
         report_hardware();
         fputs("nopenruntime: ready\n", stderr);
         int health[2] = {-1, -1};
-        bool data_mounted = ota_mount();
-        if (data_mounted && socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, health) < 0)
+        bool ota_ready = ota_mount();
+        int data = ota_ready ? 0 : magma_mount_data();
+        bool data_mounted = data == 0;
+        if (!data_mounted && data != -ENODEV)
+            fprintf(stderr, "SIPAHI-001: NOPEN_DATA: %s\n", strerror(-data));
+        if (!data_mounted) {
+            const unsigned long flags = MS_NOSUID | MS_NODEV | MS_NOEXEC;
+            int kabuk = mount("tmpfs", KABUK_ROOT, "tmpfs", flags, "mode=0755") < 0
+                ? -errno : magma_prepare_kabuk();
+            if (kabuk < 0)
+                fprintf(stderr, "SIPAHI-001: Kabuk: %s\n", strerror(-kabuk));
+        }
+        if (ota_ready && socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, health) < 0)
             perror("nopenruntime: create OTA health socket");
         nopenium = start_nopenium(&previous, health[1], data_mounted);
         if (health[1] >= 0) {
@@ -335,7 +371,7 @@ static void init_system(void)
             ota_commit_after_present(health[0]);
             close(health[0]);
         }
-        boot_app = start_boot_app(&previous);
+        boot_app = start_boot_app(&previous, &next_app_uid, &boot_app_uid);
     } else {
         fputs("nopenruntime: early boot failed\n", stderr);
     }
@@ -343,9 +379,9 @@ static void init_system(void)
     for (;;) {
         int signal = sigwaitinfo(&signals, NULL);
         if (signal == SIGCHLD)
-            reap_children(&boot_app, &nopenium);
+            reap_children(&boot_app, &nopenium, &boot_app_uid);
         else if (signal == SIGTERM || signal == SIGUSR1)
-            shut_down(&boot_app, nopenium, signal);
+            shut_down(&boot_app, nopenium, signal, boot_app_uid);
         else if (signal == -1 && errno != EINTR) {
             perror("nopenruntime: wait for init signal");
             sleep(1);

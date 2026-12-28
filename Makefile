@@ -8,6 +8,10 @@ RUNTIME_LINK ?= -static
 
 API = $(BUILD_DIR)/libnopenos.a
 API_HEADER = include/nopenos/system.h
+ROOTS = magma/roots.c include/nopenos/roots.h
+SANDBOX = magma/sandbox.c include/nopenos/sandbox.h
+ADMIN_OBJECTS = $(BUILD_DIR)/orbit-admin.o $(BUILD_DIR)/magma-sandbox.o $(BUILD_DIR)/npi-protocol.o
+ADMIN_SOURCES = magma/orbit_admin.c magma/sandbox.c nopenium/protocol.c
 WARNINGS = -std=c11 -Wall -Wextra -Werror
 NOPEN_RUNTIME = $(NOPEN_SCRIPT_DIR)/Runtime
 VM_SOURCES = $(addprefix $(NOPEN_RUNTIME)/src/,napp_loader.c napp_verifier.c napp_native.c napp_vm.c nopen_embed.c nopen_std_native.c)
@@ -50,8 +54,8 @@ $(BUILD_DIR)/system.o: magma/system.c $(API_HEADER) Makefile | $(BUILD_DIR)
 $(API): $(BUILD_DIR)/system.o
 	$(AR) rcs "$@" "$<"
 
-$(BUILD_DIR)/nopenctl: tools/nopenctl.c $(API) $(API_HEADER) $(BUILD_DIR)/orbit-admin.o Makefile
-	$(CC) $(CPPFLAGS) -Iinclude $(CFLAGS) $(WARNINGS) $(LDFLAGS) -static $< $(API) $(BUILD_DIR)/orbit-admin.o -o "$@"
+$(BUILD_DIR)/nopenctl: tools/nopenctl.c $(API) $(API_HEADER) $(ADMIN_OBJECTS) Makefile
+	$(CC) $(CPPFLAGS) -Iinclude $(CFLAGS) $(WARNINGS) $(LDFLAGS) -static $< $(API) $(ADMIN_OBJECTS) -o "$@"
 
 ifeq ($(wildcard $(NOPEN_RUNTIME)/include/nopen_native_context.h),)
 .PHONY: $(BUILD_DIR)/nopenruntime
@@ -59,12 +63,12 @@ $(BUILD_DIR)/nopenruntime:
 	@echo 'NopenScript API 1 Runtime support missing. Set NOPEN_SCRIPT_DIR to the checkout described in README.md.' >&2
 	@exit 1
 else
-$(BUILD_DIR)/nopenruntime: runtime/main.c runtime/app.c runtime/app.h $(API) $(API_HEADER) $(VM_SOURCES) $(VM_HEADERS) $(BCL_SOURCES) $(BCL_HEADERS) $(BCL_DIR)/host/posix.c $(BCL_DIR)/sdk/native.c $(BCL_SDK)/api1_modules.inc $(BCL2_SOURCES) $(BCL2_HEADERS) $(BCL2_DIR)/host/system.c $(BCL2_DIR)/sdk/native.c $(BCL2_SDK)/api2_modules.inc $(BCL35_SOURCES) $(BCL35_HEADERS) $(BCL35_DIR)/sdk/native.c $(BCL35_SDK)/api35_modules.inc $(BCL4_SOURCES) $(BCL4_HEADERS) $(BCL4_DIR)/sdk/native.c $(BCL4_SDK)/api4_modules.inc magma/orbit_admin.c Makefile
+$(BUILD_DIR)/nopenruntime: runtime/main.c runtime/app.c runtime/app.h $(ROOTS) $(SANDBOX) $(API) $(API_HEADER) $(VM_SOURCES) $(VM_HEADERS) $(BCL_SOURCES) $(BCL_HEADERS) $(BCL_DIR)/host/posix.c $(BCL_DIR)/sdk/native.c $(BCL_SDK)/api1_modules.inc $(BCL2_SOURCES) $(BCL2_HEADERS) $(BCL2_DIR)/host/system.c $(BCL2_DIR)/sdk/native.c $(BCL2_SDK)/api2_modules.inc $(BCL35_SOURCES) $(BCL35_HEADERS) $(BCL35_DIR)/sdk/native.c $(BCL35_SDK)/api35_modules.inc $(BCL4_SOURCES) $(BCL4_HEADERS) $(BCL4_DIR)/sdk/native.c $(BCL4_SDK)/api4_modules.inc $(ADMIN_SOURCES) include/nopenos/orbit_admin.h $(RUNTIME_TEST_DEPS) Makefile
 	$(CC) $(CPPFLAGS) -D_GNU_SOURCE -Iinclude $(BCL_VARS) $(BCL2_VARS) $(BCL35_VARS) $(BCL4_VARS) -I"$(NOPEN_RUNTIME)/include" -I"$(NOPEN_RUNTIME)/src" \
 		$(CFLAGS) $(WARNINGS) -fno-fast-math -ffp-contract=off $(LDFLAGS) $(RUNTIME_LINK) \
-		runtime/main.c runtime/app.c $(VM_SOURCES) $(BCL_SOURCES) $(BCL_DIR)/sdk/native.c \
+		runtime/main.c runtime/app.c magma/roots.c $(VM_SOURCES) $(BCL_SOURCES) $(BCL_DIR)/sdk/native.c \
 		$(BCL_DIR)/host/posix.c $(BCL2_SOURCES) $(BCL2_DIR)/host/system.c $(BCL2_DIR)/sdk/native.c \
-		$(BCL35_SOURCES) $(BCL35_DIR)/sdk/native.c $(BCL4_SOURCES) $(BCL4_DIR)/sdk/native.c magma/orbit_admin.c $(API) $(NET_LIBS) -pthread -lm -ldl -o "$@"
+		$(BCL35_SOURCES) $(BCL35_DIR)/sdk/native.c $(BCL4_SOURCES) $(BCL4_DIR)/sdk/native.c $(ADMIN_SOURCES) $(API) $(NET_LIBS) -pthread -lm -ldl -o "$@"
 endif
 
 initramfs: all
@@ -185,12 +189,12 @@ nopenium: nopenium-client $(BUILD_DIR)/nopenium-server
 $(BUILD_DIR)/npi-protocol.o: nopenium/protocol.c include/nopenos/nopenium.h | $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) -D_GNU_SOURCE -Iinclude $(WARNINGS) $(CFLAGS) -c $< -o "$@"
 
-$(BUILD_DIR)/libnopenium.a: $(BUILD_DIR)/npi-protocol.o $(BUILD_DIR)/magma-orbit.o $(BUILD_DIR)/orbit-admin.o
+$(BUILD_DIR)/libnopenium.a: $(BUILD_DIR)/magma-orbit.o $(ADMIN_OBJECTS)
 	$(AR) rcs "$@" $^
 
-$(BUILD_DIR)/nopenium-server: nopenium/server.c nopenium/kms.c nopenium/kms.h $(NPI_SOURCES) $(NPI_HEADERS) $(BUILD_DIR)/orbit-admin.o | $(BUILD_DIR)
+$(BUILD_DIR)/nopenium-server: nopenium/server.c nopenium/kms.c nopenium/kms.h $(NPI_SOURCES) $(NPI_HEADERS) $(SANDBOX) $(BUILD_DIR)/orbit-admin.o | $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) -D_GNU_SOURCE -Iinclude $(NPI_CFLAGS) $(WARNINGS) $(CFLAGS) $(LDFLAGS) \
-		nopenium/server.c nopenium/kms.c $(NPI_SOURCES) $(BUILD_DIR)/orbit-admin.o $(NPI_LIBS) -o "$@"
+		nopenium/server.c nopenium/kms.c $(NPI_SOURCES) magma/sandbox.c $(BUILD_DIR)/orbit-admin.o $(NPI_LIBS) -o "$@"
 
 $(BUILD_DIR)/test-nopenium: tests/nopenium.c $(NPI_SOURCES) $(NPI_HEADERS) | $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) -D_GNU_SOURCE -Iinclude -Inopenium $(WARNINGS) $(CFLAGS) $(LDFLAGS) \
@@ -208,7 +212,7 @@ nopenium-image: all
 $(BUILD_DIR)/magma-orbit.o: magma/orbit.c include/nopenos/orbit.h | $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) -D_GNU_SOURCE -Iinclude $(WARNINGS) $(CFLAGS) -c $< -o "$@"
 
-$(BUILD_DIR)/orbit-admin.o: magma/orbit_admin.c include/nopenos/orbit_admin.h | $(BUILD_DIR)
+$(BUILD_DIR)/orbit-admin.o: magma/orbit_admin.c include/nopenos/orbit_admin.h include/nopenos/roots.h include/nopenos/sandbox.h include/nopenos/nopenium.h | $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) -Iinclude $(WARNINGS) $(CFLAGS) -c $< -o "$@"
 
 
@@ -220,17 +224,17 @@ api4-sdk: $(BCL4_SDK)/api4_modules.inc
 $(BCL4_SDK)/api4_modules.inc: $(BCL4_DIR)/sdk/generate.py $(BCL4_DIR)/sdk/modules.tsv $(BCL35_SDK)/api35_modules.inc
 	$(PYTHON) "$(BCL4_DIR)/sdk/generate.py" "$(BCL4_SDK)" "$(BCL35_SDK)"
 
-$(BUILD_DIR)/api4-test: $(BCL4_SOURCES) $(BCL4_HEADERS) $(BCL4_DIR)/tests/shell.c $(BCL_SOURCES) $(BCL_HEADERS) magma/orbit_admin.c | $(BUILD_DIR)
+$(BUILD_DIR)/api4-test: $(BCL4_SOURCES) $(BCL4_HEADERS) $(BCL4_DIR)/tests/shell.c $(BCL_SOURCES) $(BCL_HEADERS) $(ADMIN_SOURCES) | $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) $(WARNINGS) $(CFLAGS) $(BCL_VARS) $(BCL4_VARS) -Iinclude -UNDEBUG \
-		$(BCL4_DIR)/tests/shell.c $(BCL4_SOURCES) $(BCL_SOURCES) magma/orbit_admin.c -lm -pthread $(LDFLAGS) -o "$@"
+		$(BCL4_DIR)/tests/shell.c $(BCL4_SOURCES) $(BCL_SOURCES) $(ADMIN_SOURCES) -D_GNU_SOURCE -lm -pthread $(LDFLAGS) -o "$@"
 
 api4-test: $(BUILD_DIR)/api4-test
 	"$<"
 
-$(BUILD_DIR)/api4-test-sanitize: $(BCL4_SOURCES) $(BCL4_HEADERS) $(BCL4_DIR)/tests/shell.c $(BCL_SOURCES) $(BCL_HEADERS) magma/orbit_admin.c | $(BUILD_DIR)
+$(BUILD_DIR)/api4-test-sanitize: $(BCL4_SOURCES) $(BCL4_HEADERS) $(BCL4_DIR)/tests/shell.c $(BCL_SOURCES) $(BCL_HEADERS) $(ADMIN_SOURCES) | $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) $(WARNINGS) -O1 -g -fno-omit-frame-pointer -fno-pie -no-pie -fsanitize=address,undefined \
 		$(BCL_VARS) $(BCL4_VARS) -Iinclude -UNDEBUG \
-		$(BCL4_DIR)/tests/shell.c $(BCL4_SOURCES) $(BCL_SOURCES) magma/orbit_admin.c -lm -pthread $(LDFLAGS) -o "$@"
+		$(BCL4_DIR)/tests/shell.c $(BCL4_SOURCES) $(BCL_SOURCES) $(ADMIN_SOURCES) -D_GNU_SOURCE -lm -pthread $(LDFLAGS) -o "$@"
 
 api4-sanitize: $(BUILD_DIR)/api4-test-sanitize
 	ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1 "$<"
@@ -290,9 +294,9 @@ $(BUILD_DIR)/nopen-install: $(OTA_DIR)/install.c $(OTA_DIR)/disk_guard.c $(OTA_D
 .PHONY: ota
 ota: $(BUILD_DIR)/nopen-ota ota-installer
 
-$(BUILD_DIR)/nopen-ota: $(OTA_DIR)/manager.c $(OTA_DIR)/dhcp.c $(OTA_DIR)/dhcp.h $(OTA_SOURCES) $(OTA_NET_SOURCES) $(OTA_TEST_DEPS) $(OTA_DIR)/boot.h | $(BUILD_DIR)
-	$(CC) $(CPPFLAGS) $(WARNINGS) $(API35_TEST_INCLUDES) -I$(OTA_DIR) $(CFLAGS) \
-		$< $(OTA_DIR)/dhcp.c $(OTA_SOURCES) $(OTA_NET_SOURCES) $(OTA_STATIC_LIBS) -static $(LDFLAGS) -o "$@"
+$(BUILD_DIR)/nopen-ota: $(OTA_DIR)/manager.c $(ROOTS) $(OTA_DIR)/dhcp.c $(OTA_DIR)/dhcp.h $(OTA_SOURCES) $(OTA_NET_SOURCES) $(OTA_TEST_DEPS) $(OTA_DIR)/boot.h | $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) $(WARNINGS) $(API35_TEST_INCLUDES) -Iinclude -I$(OTA_DIR) $(CFLAGS) \
+		$< magma/roots.c $(OTA_DIR)/dhcp.c $(OTA_SOURCES) $(OTA_NET_SOURCES) $(OTA_STATIC_LIBS) -static $(LDFLAGS) -o "$@"
 
 .PHONY: ota-manifest-check
 ota-manifest-check: api4-sdk
@@ -309,3 +313,15 @@ ota-policy-test: runtime
 	$(DOTNET) build "$(NOPEN_SCRIPT_DIR)/Compiler" -c Release
 	$(PYTHON) $(OTA_DIR)/tests/policy.py "$(DOTNET)" "$(NOPEN_SCRIPT_DIR)/Compiler/bin/Release/net10.0/Nopen.Compiler.dll" \
 		"$(BUILD_DIR)/nopenruntime" "$(BUILD_DIR)"
+
+$(BUILD_DIR)/sipahi-guest: tests/sipahi_guest.c $(ROOTS) $(SANDBOX) | $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(WARNINGS) -Iinclude -static $< magma/sandbox.c $(LDFLAGS) -o "$@"
+
+.PHONY: sipahi-qemu-probes
+sipahi-qemu-probes: $(BUILD_DIR)/sipahi-guest
+	$(MAKE) BUILD_DIR="$(BUILD_DIR)/sipahi-us" \
+		LDFLAGS='$(LDFLAGS) -Wl,--wrap=npa4_admin $(abspath tests/sipahi_us.c)' \
+		RUNTIME_TEST_DEPS="$(abspath tests/sipahi_us.c)" api4
+
+$(BUILD_DIR)/magma-sandbox.o: magma/sandbox.c include/nopenos/sandbox.h | $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) -Iinclude $(WARNINGS) $(CFLAGS) -c $< -o "$@"

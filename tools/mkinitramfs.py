@@ -23,16 +23,20 @@ def write_archive(output, entries):
 
 
 def build_image(destination, runtime, ctl, boot_app=None, overlay=None):
-    directories = ("dev", "proc", "sys", "run", "etc", "etc/nopenos", "sbin", "bin")
+    directories = ("dev", "proc", "sys", "run", "etc", "etc/nopenos", "sbin", "bin",
+                   "Cekirdek", "Magma", "Kabuk")
     entries = [(name, stat.S_IFDIR | 0o755, b"", 0, 0) for name in directories]
     entries.extend([
         ("dev/console", stat.S_IFCHR | 0o600, b"", 5, 1),
-        ("init", stat.S_IFLNK | 0o777, b"sbin/nopenruntime", 0, 0),
-        ("sbin/nopenruntime", stat.S_IFREG | 0o755, runtime.read_bytes(), 0, 0),
-        ("bin/nopenctl", stat.S_IFREG | 0o755, ctl.read_bytes(), 0, 0),
+        ("init", stat.S_IFLNK | 0o777, b"Magma/nopenruntime", 0, 0),
+        ("sbin/nopenruntime", stat.S_IFLNK | 0o777, b"/Magma/nopenruntime", 0, 0),
+        ("bin/nopenctl", stat.S_IFLNK | 0o777, b"/Cekirdek/nopenctl", 0, 0),
+        ("Magma/nopenruntime", stat.S_IFREG | 0o755, runtime.read_bytes(), 0, 0),
+        ("Cekirdek/nopenctl", stat.S_IFREG | 0o755, ctl.read_bytes(), 0, 0),
+        ("etc/group", stat.S_IFREG | 0o644, b"root:x:0:\nmagma:x:2099:\n", 0, 0),
     ])
     if boot_app is not None:
-        entries.append(("etc/nopenos/boot.app", stat.S_IFREG | 0o644, boot_app.read_bytes(), 0, 0))
+        entries.append(("Magma/boot.app", stat.S_IFREG | 0o644, boot_app.read_bytes(), 0, 0))
     if overlay is not None:
         if not overlay.is_dir():
             raise ValueError("Nopenium overlay must be a directory")

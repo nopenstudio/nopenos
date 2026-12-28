@@ -136,7 +136,7 @@ def note_bytes(disk, work):
     journal = subprocess.run(["e2fsck", "-p", str(data)], capture_output=True)
     if journal.returncode not in (0, 1, 2):
         raise RuntimeError(f"Cannot replay copied NOPEN_DATA journal: {journal.stderr!r} {journal.stdout!r}")
-    result = command("debugfs", "-R", "cat /user-2100/notes.db", data, capture_output=True)
+    result = command("debugfs", "-R", "cat /Kullanicilar/user-2100/notes.db", data, capture_output=True)
     data.unlink()
     if b"nopen" not in result.stdout:
         raise RuntimeError(f"Missing actual NOPEN_DATA user task: {result.stderr.decode(errors='replace')}")

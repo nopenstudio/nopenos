@@ -6,6 +6,7 @@
 #include <sys/mman.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#include <time.h>
 
 static void release_frame(struct npi_client *client)
 {
@@ -111,9 +112,13 @@ static void close_surface(struct npi_session *session, int index)
 
 static bool accept_frame(struct npi_client *client, int fd)
 {
+    if (!client->width || !client->height || client->width > NPI_MAX_W || client->height > NPI_MAX_H)
+        return false;
     size_t bytes = (size_t)client->width * client->height * 4;
+    if (bytes > NPI_CLIENT_SHM_BYTES)
+        return false;
     struct stat file;
-    const int required = F_SEAL_WRITE | F_SEAL_SHRINK | F_SEAL_GROW;
+    const int required = F_SEAL_WRITE | F_SEAL_SHRINK | F_SEAL_GROW | F_SEAL_SEAL;
     int seals = fcntl(fd, F_GET_SEALS);
     if (seals < 0 || (seals & required) != required || fstat(fd, &file) < 0 ||
         !S_ISREG(file.st_mode) || file.st_size != (off_t)bytes)
@@ -125,6 +130,19 @@ static bool accept_frame(struct npi_client *client, int fd)
     client->pixels = pixels;
     client->bytes = bytes;
     return true;
+}
+
+static bool within_rate(struct npi_client *client)
+{
+    struct timespec now;
+    if (clock_gettime(CLOCK_MONOTONIC, &now) < 0)
+        return false;
+    uint64_t ms = (uint64_t)now.tv_sec * 1000 + (uint64_t)now.tv_nsec / 1000000;
+    if (!client->messages || ms - client->rate_window >= 1000) {
+        client->rate_window = ms;
+        client->messages = 0;
+    }
+    return ++client->messages <= NPI_MESSAGES_PER_SECOND;
 }
 
 void npi_client_message(struct npi_session *session, int index)
@@ -142,7 +160,7 @@ void npi_client_message(struct npi_session *session, int index)
         return;
     }
     bool delta = message.op == NPI_FRAME_DAMAGE;
-    bool valid = !message.c && (delta ? (session->orbit && index == NPI_SHELL) : !message.a && !message.b);
+    bool valid = within_rate(client) && !message.c && (delta ? (session->orbit && index == NPI_SHELL) : !message.a && !message.b);
     for (size_t i = 0; i < sizeof(message.text); ++i)
         valid &= message.text[i] == '\0';
     valid &= (message.op == NPI_FRAME || delta) == (fd >= 0);

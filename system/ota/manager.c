@@ -1,6 +1,7 @@
 #define _GNU_SOURCE
 #include "boot.h"
 #include "dhcp.h"
+#include "nopenos/roots.h"
 
 #include <dirent.h>
 #include <errno.h>
@@ -19,8 +20,8 @@
 #include <unistd.h>
 
 #define ESP "/run/nopen-ota/esp"
-#define DATA "/data"
-#define CACHE DATA "/guncelleme"
+#define DATA KABUK_ROOT
+#define CACHE KABUK_BRIDGE "/Guncelleme"
 #define KEY "/etc/nopenos/ota-ed25519.pem"
 
 enum { EFI, A, B, PERSIST, PARTITIONS };
@@ -173,12 +174,13 @@ static int mount_partitions(ota_system *state)
         umount(ESP);
         return status;
     }
-    int cache = mkdir_private(CACHE, 0, 0700);
-    int notes = mkdir_private(DATA "/user-2100", 2100, 0700);
-    if (cache || notes) {
+    int layout = magma_prepare_kabuk();
+    int cache = layout ? 0 : mkdir_private(CACHE, 0, 0700);
+    if (cache || layout) {
+        umount(KABUK_COMMON);
         umount(DATA);
         umount(ESP);
-        return cache ? cache : notes;
+        return cache ? cache : layout;
     }
     fprintf(stderr, "nopen-ota: mounted slot=%c version=%s data=%s\n",
             state->slot, state->version, state->device[PERSIST]);

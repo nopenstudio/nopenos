@@ -1,5 +1,7 @@
 #include "kms.h"
 #include "nopenos/orbit_admin.h"
+#include "nopenos/sandbox.h"
+#include "nopenos/roots.h"
 #include "session.h"
 
 #include <errno.h>
@@ -20,7 +22,7 @@
 #include <xkbcommon/xkbcommon-compose.h>
 
 #define INPUT_MAX 16
-#define CLIENT_PATH "/bin/nopenium-desktop"
+#define CLIENT_PATH MAGMA_ROOT "/nopenium-desktop"
 #define BITS (sizeof(unsigned long) * 8)
 #define BIT(set, index) (((set)[(index) / BITS] >> ((index) % BITS)) & 1ul)
 
@@ -264,6 +266,8 @@ static bool spawn_client(struct npi_client *client, int index, const char *binar
     }
     pid_t pid = fork();
     if (pid == 0) {
+        if (magma_oom_score(0) < 0)
+            _exit(125);
         int null = open("/dev/null", O_RDONLY | O_CLOEXEC);
         int console = open("/dev/console", O_WRONLY | O_NOCTTY | O_CLOEXEC);
         if (null < 0 || console < 0 || dup2(null, STDIN_FILENO) < 0 ||
@@ -398,7 +402,7 @@ int main(int argc, char **argv)
     sigaction(SIGTERM, &action, NULL);
     const char *layout = argc >= 2 && strcmp(argv[1], "tr") == 0 ? "tr" : "us";
     session.orbit = argc == 3 && !strcmp(argv[2], "orbit");
-    const char *shell = session.orbit ? "/bin/nopenium-orbit" : CLIENT_PATH;
+    const char *shell = session.orbit ? MAGMA_ROOT "/nopenium-orbit" : CLIENT_PATH;
     int status = 1, health = -1;
     const char *health_descriptor = getenv("NOPEN_OTA_HEALTH_FD");
     if (health_descriptor) {
@@ -409,6 +413,9 @@ int main(int argc, char **argv)
             health = (int)descriptor;
         unsetenv("NOPEN_OTA_HEALTH_FD");
     }
+    int oom = magma_oom_score(-1000);
+    if (oom < 0)
+        fprintf(stderr, "SIPAHI-001: Nopenium oom_score_adj: %s\n", strerror(-oom));
     if (npi_kms_open(&kms) == 0 && open_seat(&seat, layout) &&
         start_seat(&session,shell) && drop_uid(2199)) {
         session.width = kms.mode.hdisplay;

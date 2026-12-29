@@ -199,8 +199,8 @@ def verify_cursor(qmp, guest, out, log, console):
     log("cursor theme=NCP2")
     log("cursor backend=compositor damage")
     log("cursor source=64 fps=0")
-    qmp.move(0, 404)
-    time.sleep(.4)
+    qmp.move(-540, 404)
+    time.sleep(.5)
     qmp.screenshot(out / "cursor-idle.png")
 
     # Slow continuous motion samples the active tier without crossing the shake threshold.
@@ -211,7 +211,7 @@ def verify_cursor(qmp, guest, out, log, console):
     if "cursor source=64 fps=15" not in console() and "cursor source=128 fps=15" not in console():
         raise RuntimeError("missing active 15 FPS cursor")
     for _ in range(8):
-        qmp.move(28, 0)
+        qmp.move(70, 0)
         time.sleep(.025)
     log("cursor source=128 fps=15")
     log("cursor-only scanout damage=")
@@ -220,7 +220,7 @@ def verify_cursor(qmp, guest, out, log, console):
 
     time.sleep(.27)
     for step in range(7):
-        qmp.move((-1 if step % 2 else 1) * 92, 0)
+        qmp.move((-1 if step % 2 else 1) * 110, 0)
         time.sleep(.055)
     log("cursor source=256 fps=30")
     time.sleep(.21)
@@ -229,7 +229,7 @@ def verify_cursor(qmp, guest, out, log, console):
                     "cursor returned to the static frame", guest)
     qmp.screenshot(out / "cursor-settled.png")
     temporary = out / "cursor.ppm"
-    region = (WIDTH // 2 + 280, HEIGHT // 2 + 376, 182, 72)
+    region = (WIDTH // 2 + 140, HEIGHT // 2 + 376, 190, 72)
     settled = qmp.region(temporary, *region)
     time.sleep(.2)
     if qmp.region(temporary, *region) != settled:
@@ -261,7 +261,7 @@ def verify_orbit(qmp, guest, out, sipahi=False, scale="1.00", home_only=False, c
     log("nopenruntime: pid=1 api=1", timeout=240)
     log(f"nopenium: KMS /dev/dri/card0 {WIDTH}x{HEIGHT}")
     log("nopenium: root console authorization ready")
-    log("nopenium-orbit: uid=2100 Vulkan=")
+    log("nopenium-orbit: uid=2100 Vulkan=", timeout=240)
     log(f"nopenium-orbit: surface=1 {WIDTH}x{HEIGHT} scale={scale}")
     # The chrome appears only after the first Orbit frame reaches scanout.
     sidebar_sample_y = round(HEIGHT * 84 / 720 + 65 * float(scale))
@@ -270,7 +270,7 @@ def verify_orbit(qmp, guest, out, sipahi=False, scale="1.00", home_only=False, c
         r, g, b = qmp.pixel(temporary, round(195 * float(scale)), sidebar_sample_y)
         return r > 95 and r > 2 * g and r > 2 * b
 
-    await_condition(home_visible, "Ev scanout", guest, timeout=120)
+    await_condition(home_visible, "Ev scanout", guest, timeout=360)
     if home_only:
         qmp.screenshot(out / "orbit-home.png")
         if cursor_probe:

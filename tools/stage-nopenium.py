@@ -30,6 +30,13 @@ def dynamic_dependencies(binary, root):
             copy(resolved, root, str(resolved))
 
 
+def stage_documents(engine, root):
+    for artifact in ("arayüz.nbl", "document-ayarlar.app", "document-dosyalar.app"):
+        destination = f"/usr/share/nopenium/arayuz/{artifact}"
+        copy(engine / artifact, root, destination)
+        (root / destination.lstrip("/")).chmod(0o444)
+
+
 def stage(args):
     root = args.root.resolve()
     if root.exists():
@@ -65,6 +72,8 @@ def stage(args):
         copy(args.engine / package, root, f"/usr/share/nopenium/{package}")
     if args.orbit_engine:
         copy(args.orbit_engine / "launch.app", root, "/usr/share/nopenium/launch.app")
+    if args.document_engine:
+        stage_documents(args.document_engine, root)
     probes = []
     if args.sipahi_probes:
         test_source = Path(__file__).resolve().parents[1] / "tests"
@@ -125,6 +134,7 @@ if __name__ == "__main__":
     parser.add_argument("--bold-font", type=Path)
     parser.add_argument("--wallpaper", type=Path, help="default crimson system JPEG for the Orbit image")
     parser.add_argument("--orbit-engine", type=Path)
+    parser.add_argument("--document-engine", type=Path, help="NopenEngine build with arayuz and document-apps")
     parser.add_argument("--sipahi-probes", type=Path)
     parser.add_argument("--vulkan-api", required=True)
     parser.add_argument("--module", type=Path, action="append", default=[])

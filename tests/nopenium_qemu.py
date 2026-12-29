@@ -271,6 +271,23 @@ def verify_orbit(qmp, guest, out, sipahi=False, scale="1.00", home_only=False, c
         return r > 95 and r > 2 * g and r > 2 * b
 
     await_condition(home_visible, "Ev scanout", guest, timeout=360)
+    mark_scale = float(scale)
+    mark_size = round(32 * mark_scale)
+    mark = qmp.region(temporary, round(27 * mark_scale), round(5 * mark_scale), mark_size, mark_size)
+    white = [0, 0]
+    crimson = 0
+    for pixel, (red, green, blue) in enumerate(zip(mark[::3], mark[1::3], mark[2::3])):
+        x = (pixel % mark_size) / mark_scale
+        if red > 210 and green > 210 and blue > 210:
+            if 4 <= x <= 10:
+                white[0] += 1
+            elif 22 <= x <= 28:
+                white[1] += 1
+        if 10 < x < 22 and red > 165 and green < 75 and blue < 90:
+            crimson += 1
+    if min(white) < 12 or crimson < 12:
+        raise RuntimeError(f"Nopen mark: expected two white ribbons and red diagonal, got {white} {crimson}")
+    print(f"PASS Nopen mark scale={scale} white={white} crimson={crimson}")
     if home_only:
         qmp.screenshot(out / "orbit-home.png")
         if cursor_probe:

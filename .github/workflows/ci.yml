@@ -2,7 +2,7 @@ name: NopenOS API CI
 
 on:
   push:
-    branches: [main, feat/ne-ui-006-1080p-icons-cursor]
+    branches: [main, feat/ne-ui-007-arayuz-templates]
   pull_request:
 
 permissions:

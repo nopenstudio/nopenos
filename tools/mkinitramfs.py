@@ -9,7 +9,7 @@ from pathlib import Path
 
 def write_archive(output, entries):
     for inode, (name, mode, data, rmajor, rminor) in enumerate(entries, 1):
-        name_bytes = name.encode("ascii") + b"\0"
+        name_bytes = name.encode("utf-8") + b"\0"
         fields = (
             inode, mode, 0, 0, 2 if stat.S_ISDIR(mode) else 1,
             0, len(data), 0, 0, rmajor, rminor, len(name_bytes), 0,

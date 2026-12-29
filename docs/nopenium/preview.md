@@ -71,3 +71,15 @@ Yerel pencereyi açmak için aynı QEMU yapılandırmasında `-display none` yer
 Vulkan’ın sRGB BGRA8 görüntüsü GPU/ICD tarafından host-okunur staging tamponuna kopyalanır. İstemci fence tamamlandıktan sonra pikselleri mühürlü bir memfd’ye yazar. Sunucu eşlemeyi okuyarak DRM dumb back buffer’a bileştirir ve KMS sayfa çevirir. 1024×768 tam ekran için bu üç aktarım kare başına yaklaşık 9 MiB veri taşır. 60 tam kare/saniye için yaklaşık 540 MiB/s aktarım hacmi eder. Bunlar boyut hesabıdır. Fiziksel veri yolu trafiği veya kare süresi ölçümü değildir. Metin/denetim değişmedikçe Vulkan tekrar çizmez. Fare hareketi yazılım imlecini güncellemek için KMS bileşimini tetikler.
 
 QEMU 10.0.13, Linux 6.12.117 x86-64, VirtIO KMS ve llvmpipe ile yerel görüntü, iki istemci, Türkçe metin, Runtime tema ve metin güncellemesi, 1,25 DPI, odak, kapatma ve yeniden açma doğrulandı. QEMU bu koşuda TCG ve CPU tabanlı Vulkan kullandı. Fiziksel Vulkan GPU, gerçek cihaz/sürücü kaybı, ARM64 açılış, dma-buf/fence ile sıfır kopya, DRM hotplug ve dokunmatik giriş doğrulamaları açıktır. Tek ekran oturumu sabit yapılandırma kullanır. Fiziksel sürücü ve aygıt izinleri platforma göre ayrıca yapılandırılmalıdır.
+
+## Arayüz kitaplığı
+
+NopenEngine üzerinde `make arayuz document-apps` çalıştırın ve imaj hazırlarken
+`--document-engine /yol/NopenEngine/build` ekleyin. Aşamalandırıcı
+`arayüz.nbl`, `document-ayarlar.app` ve `document-dosyalar.app` dosyalarını
+`/usr/share/nopenium/arayuz/` altında salt okunur olarak paketler. Initramfs
+dosya adlarını UTF-8 olarak saklar.
+
+Ayarlar ve dosya vitrini NopenEngine önizlemesinde `--document` seçeneğiyle
+çalışır. Orbit QEMU doğrulaması 1920×1080 Ev görüntüsünde Nopen logosunun
+beyaz şeritlerini ve kızıl köşegenini denetler.

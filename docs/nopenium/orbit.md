@@ -22,7 +22,7 @@ Yörünge kipinde NPI v1 fare tekerleği, orta tık ve Super/F1/Q/E/Escape olayl
 
 ## Ev ekranı ve duvar kâğıdı
 
-DRM/KMS, desteklenen çıkışlarda 1280×720'yi seçer. Orbit ölçeği varsayılan olarak %100'dür.
+DRM/KMS, desteklenen çıkışlarda 1920×1080'yi seçer. Orbit ölçeği varsayılan olarak %100'dür.
 Açılış parametresi olarak `nopenium.scale=1.25` veya `nopenium.scale=1.50` verilebilir.
 Ölçekli KMS görüntüsü ve seri kayıt almak için QEMU testine `--orbit --home-only --scale 1.25` ekleyin.
 

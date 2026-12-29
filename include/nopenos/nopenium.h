@@ -5,6 +5,8 @@
 
 #define NPI_VERSION 1u
 #define NPI_WIRE_BYTES 64u
+#define NPI_DEFAULT_W 1920u
+#define NPI_DEFAULT_H 1080u
 #define NPI_MAX_W 1920u
 #define NPI_MAX_H 1200u
 

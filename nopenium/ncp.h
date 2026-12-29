@@ -3,20 +3,22 @@
 
 #include <stddef.h>
 #include <stdint.h>
+
 #include "nopenos/nopenium.h"
 
+#define NCP_LOOP_MS 4000u
+
 struct ncp_decoder;
-/* Decode one bounded PNG into an existing RGBA buffer. */
-int ncp_read_png(const char *path, uint8_t *rgba, uint32_t width, uint32_t height);
-struct ncp_decoder *ncp_open(const char *base_png, const char *patches);
+struct ncp_decoder *ncp_open(const char *idle_png, const char *patches);
 void ncp_close(struct ncp_decoder *);
 uint32_t ncp_width(const struct ncp_decoder *);
 uint32_t ncp_height(const struct ncp_decoder *);
 uint32_t ncp_frames(const struct ncp_decoder *);
 size_t ncp_working_bytes(const struct ncp_decoder *);
-
-/* The returned straight-alpha RGBA frame belongs to the decoder until its next use.
- * damage describes writes since the last successful call to this decoder. */
-const uint8_t *ncp_frame(struct ncp_decoder *, uint32_t index, struct npi_damage *damage);
+const uint8_t *ncp_idle(const struct ncp_decoder *);
+/* Returns the frame at phase_ms and its exclusive end time in the loop. */
+unsigned ncp_at(const struct ncp_decoder *, unsigned phase_ms, unsigned *end_ms);
+/* Sequential XOR composition. Rewinds to the base on wrap or backwards seek. */
+const uint8_t *ncp_frame(struct ncp_decoder *, uint32_t index, struct npi_damage *);
 
 #endif

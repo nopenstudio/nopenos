@@ -334,6 +334,6 @@ $(BUILD_DIR)/magma-sandbox.o: magma/sandbox.c include/nopenos/sandbox.h | $(BUIL
 test-cursor: $(BUILD_DIR)/test-cursor
 	$(PYTHON) tests/cursor_codec.py "$<" assets/cursors/nopenium
 
-$(BUILD_DIR)/test-cursor: tests/cursor.c nopenium/ncp.c nopenium/cursor.c nopenium/cursor_policy.c nopenium/protocol.c $(CURSOR_HEADERS) $(NPI_HEADERS) | $(BUILD_DIR)
+$(BUILD_DIR)/test-cursor: tests/cursor.c $(CURSOR_SOURCES) nopenium/protocol.c $(CURSOR_HEADERS) $(NPI_HEADERS) | $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) -D_GNU_SOURCE -Iinclude -Inopenium $(CURSOR_CFLAGS) $(WARNINGS) $(CFLAGS) -UNDEBUG $(LDFLAGS) \
-		$(filter %.c,$^) $(CURSOR_LIBS) -lcrypto -o "$@"
+		$(filter %.c,$^) $(CURSOR_LIBS) -lcrypto -Wl,--wrap=malloc,--wrap=calloc,--wrap=realloc,--wrap=free -o "$@"

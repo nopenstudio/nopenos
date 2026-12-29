@@ -1,4 +1,6 @@
 # NE-CURSOR-002 · Nopenium imleci
+Güncel çalışma biçimi [NE-CURSOR-003](ne-cursor-003.md) belgesinde açıklanır.
+
 
 Nopenium varsayılan imleci koltuk düzeyinde yönetir. Orbit, NPI
 `NPI_CURSOR_DELEGATE` yeteneğini seçtiğinde imleç çizimini Nopenium’a

@@ -1,111 +1,111 @@
 # provider|Nesne.Fiil|callback group|ABI arguments|return
-os.sistem|Sistem.Sürüm|version||Yazı
-os.sistem|Sistem.Platform|platform||Yazı
-os.sistem|Sistem.Argüman Sayısı|argc||Tam Sayı
-os.sistem|Sistem.Argüman|arg|I|Yazı
-os.konsol|Konsol.Aç|console_open|P|Handle
-os.konsol|Konsol.Yazdır|print|IT|-
-os.konsol|Konsol.Sayı Yazdır|print_number|II|-
-os.konsol|Konsol.Ondalık Yazdır|print_number|ID|-
-os.konsol|Konsol.Satır Oku|line|I|Yazı
-os.konsol|Konsol.Temizle|clear|I|-
-os.konsol|Konsol.Kapat|close|I|-
-os.metin|Metin.Uzunluk|length|T|Tam Sayı
-os.metin|Metin.Parçala|substring|TII|Yazı
-os.metin|Metin.Böl|split|TT|Liste
-os.metin|Metin.Birleştir|join|LT|Yazı
-os.metin|Metin.Kırp|trim|T|Yazı
-os.metin|Metin.Değiştir|replace|TTT|Yazı
-os.metin|Metin.İçerir|contains|TT|Mantık
-os.metin|Metin.Başlar Mı|starts|TT|Mantık
-os.metin|Metin.Biter Mi|ends|TT|Mantık
-os.metin|Metin.Büyük Harf|upper|T|Yazı
-os.metin|Metin.Küçük Harf|lower|T|Yazı
-os.metin|Metin.Sayıya Çevir|parse_number|T|Sayı
-os.metin|Metin.Yazıya Çevir|format_number|I|Yazı
-os.metin|Metin.Ondalığı Yazıya Çevir|format_number|D|Yazı
-os.koleksiyon|Koleksiyon.Sözlük.Oluştur|map||Handle
-os.koleksiyon|Koleksiyon.Sözlük.Koy|put|ITT|-
-os.koleksiyon|Koleksiyon.Sözlük.Koy Tam|put|ITI|-
-os.koleksiyon|Koleksiyon.Sözlük.Koy Ondalık|put|ITD|-
-os.koleksiyon|Koleksiyon.Sözlük.Koy Liste|put|ITL|-
-os.koleksiyon|Koleksiyon.Sözlük.Koy Veri|put_json|ITI|-
-os.koleksiyon|Koleksiyon.Sözlük.Al|get|IT|Veri
-os.koleksiyon|Koleksiyon.Sözlük.Var Mı|has|IT|Mantık
-os.koleksiyon|Koleksiyon.Sözlük.Sil|remove|IT|Mantık
-os.koleksiyon|Koleksiyon.Sözlük.Anahtarlar|keys|I|Liste
-os.koleksiyon|Koleksiyon.Sözlük.Sayı|size|I|Tam Sayı
-os.koleksiyon|Koleksiyon.Küme.Oluştur|set||Handle
-os.koleksiyon|Koleksiyon.Küme.Ekle|set_add|IT|-
-os.koleksiyon|Koleksiyon.Küme.Var Mı|has|IT|Mantık
-os.koleksiyon|Koleksiyon.Küme.Sil|remove|IT|Mantık
-os.koleksiyon|Koleksiyon.Küme.Değerler|keys|I|Liste
-os.koleksiyon|Koleksiyon.Küme.Sayı|size|I|Tam Sayı
-os.koleksiyon|Koleksiyon.Kuyruk.Oluştur|queue||Handle
-os.koleksiyon|Koleksiyon.Kuyruk.Ekle|push|IT|-
-os.koleksiyon|Koleksiyon.Kuyruk.Tam Ekle|push|II|-
-os.koleksiyon|Koleksiyon.Kuyruk.Liste Ekle|push|IL|-
-os.koleksiyon|Koleksiyon.Kuyruk.Çıkar|pop|I|Veri
-os.koleksiyon|Koleksiyon.Kuyruk.Bak|peek|I|Veri
-os.koleksiyon|Koleksiyon.Kuyruk.Sayı|size|I|Tam Sayı
-os.koleksiyon|Koleksiyon.Yığın.Oluştur|stack||Handle
-os.koleksiyon|Koleksiyon.Yığın.Ekle|push|IT|-
-os.koleksiyon|Koleksiyon.Yığın.Tam Ekle|push|II|-
-os.koleksiyon|Koleksiyon.Yığın.Liste Ekle|push|IL|-
-os.koleksiyon|Koleksiyon.Yığın.Çıkar|pop|I|Veri
-os.koleksiyon|Koleksiyon.Yığın.Bak|peek|I|Veri
-os.koleksiyon|Koleksiyon.Yığın.Sayı|size|I|Tam Sayı
-os.koleksiyon|Koleksiyon.Sırala|sort|L|Liste
-os.koleksiyon|Koleksiyon.Ters Çevir|reverse|L|Liste
-os.koleksiyon|Koleksiyon.Kapat|close|I|-
-os.matematik|Matematik.Mutlak|abs|D|Ondalık
-os.matematik|Matematik.Karekök|sqrt|D|Ondalık
-os.matematik|Matematik.Üs|pow|DD|Ondalık
-os.matematik|Matematik.Yuvarla|round|D|Ondalık
-os.matematik|Matematik.Aşağı|floor|D|Ondalık
-os.matematik|Matematik.Yukarı|ceil|D|Ondalık
-os.matematik|Matematik.En Küçük|min|DD|Ondalık
-os.matematik|Matematik.En Büyük|max|DD|Ondalık
-os.matematik|Matematik.Sınırla|clamp|DDD|Ondalık
-os.matematik|Matematik.Sin|sin|D|Ondalık
-os.matematik|Matematik.Cos|cos|D|Ondalık
-os.matematik|Matematik.Pi|pi||Ondalık
-os.matematik|Matematik.Rastgele Tam|random_int|II|Tam Sayı
-os.matematik|Matematik.Rastgele Ondalık|random_real||Ondalık
-os.zaman|Zaman.Geçen Ms|elapsed_ms||Tam Sayı
-os.zaman|Zaman.Geçen Mikrosaniye|elapsed_us||Tam Sayı
-os.zaman|Zaman.Şimdi UTC|utc||Tam Sayı
-os.zaman|Zaman.Bekle|wait|I|-
-os.dosya|Dosya.Varlıkları Aç|assets_open|P|Handle
-os.dosya|Dosya.Kayıtları Aç|save_open|P|Handle
-os.dosya|Dosya.Varlık Oku|asset_read|IT|Yazı
-os.dosya|Dosya.Kaydet|file_write|ITT|-
-os.dosya|Dosya.Bayt Kaydet|file_write_bytes|ITB|-
-os.dosya|Dosya.Oku|file_read|IT|Yazı
-os.dosya|Dosya.Bayt Oku|file_read_bytes|IT|Bayt Listesi
-os.dosya|Dosya.Var Mı|file_exists|IT|Mantık
-os.dosya|Dosya.Sil|file_delete|IT|-
-os.dosya|Dosya.Listele|file_list|IT|Liste
-os.dosya|Dosya.Kapat|close|I|-
-os.dosya|Yol.Birleştir|path_join|TT|Yazı
-os.dosya|Dosya.Yol Birleştir|path_join|TT|Yazı
-os.json|JSON.Ayrıştır|json_parse|T|Handle
-os.json|JSON.Üret|json_write|I|Yazı
-os.json|JSON.Liste Üret|json_scalar|L|Yazı
-os.json|JSON.Yazı Üret|json_scalar|T|Yazı
-os.json|JSON.Tam Üret|json_scalar|I|Yazı
-os.json|JSON.Ondalık Üret|json_scalar|D|Yazı
-os.json|JSON.Değer|json_value|I|Veri
-os.json|JSON.Alan|json_member|IT|Veri
-os.json|JSON.Öğe|json_at|II|Veri
-os.json|JSON.Anahtarlar|json_keys|I|Liste
-os.json|JSON.Tür|json_type|I|Yazı
-os.json|JSON.Kapat|close|I|-
-os.kodlama|Kodlama.SHA256|sha|T|Yazı
-os.kodlama|Kodlama.SHA256 Bayt|sha_bytes|B|Yazı
-os.kodlama|Kodlama.Base64 Kodla|b64_encode|T|Yazı
-os.kodlama|Kodlama.Baytları Base64 Kodla|b64_encode_bytes|B|Yazı
-os.kodlama|Kodlama.Base64 Çöz|b64_decode|T|Bayt Listesi
-os.kodlama|Kodlama.Hex Kodla|hex_encode|T|Yazı
-os.kodlama|Kodlama.Baytları Hex Kodla|hex_encode_bytes|B|Yazı
-os.kodlama|Kodlama.Hex Çöz|hex_decode|T|Bayt Listesi
+os.sistem|Sistem.sürüm|version||Yazı
+os.sistem|Sistem.ortam|platform||Yazı
+os.sistem|Sistem.argüman adedi|argc||Tam Sayı
+os.sistem|Sistem.argüman|arg|I|Yazı
+os.konsol|Konsol.aç|console_open|P|Handle
+os.konsol|Konsol.yaz|print|IT|-
+os.konsol|Konsol.sayı yaz|print_number|II|-
+os.konsol|Konsol.ondalık yaz|print_number|ID|-
+os.konsol|Konsol.satır|line|I|Yazı
+os.konsol|Konsol.temizle|clear|I|-
+os.konsol|Konsol.kapat|close|I|-
+os.metin|Metin.uzunluk|length|T|Tam Sayı
+os.metin|Metin.parçala|substring|TII|Yazı
+os.metin|Metin.böl|split|TT|Liste
+os.metin|Metin.birleştir|join|LT|Yazı
+os.metin|Metin.kırp|trim|T|Yazı
+os.metin|Metin.değiştir|replace|TTT|Yazı
+os.metin|Metin.içerir|contains|TT|Mantık
+os.metin|Metin.başlar mı|starts|TT|Mantık
+os.metin|Metin.biter mi|ends|TT|Mantık
+os.metin|Metin.büyüt|upper|T|Yazı
+os.metin|Metin.küçült|lower|T|Yazı
+os.metin|Metin.sayıya çevir|parse_number|T|Sayı
+os.metin|Metin.tamı yaz|format_number|I|Yazı
+os.metin|Metin.ondalığı yaz|format_number|D|Yazı
+os.koleksiyon|Koleksiyon.Sözlük.kur|map||Handle
+os.koleksiyon|Koleksiyon.Sözlük.koy|put|ITT|-
+os.koleksiyon|Koleksiyon.Sözlük.tam koy|put|ITI|-
+os.koleksiyon|Koleksiyon.Sözlük.ondalık koy|put|ITD|-
+os.koleksiyon|Koleksiyon.Sözlük.liste koy|put|ITL|-
+os.koleksiyon|Koleksiyon.Sözlük.veri koy|put_json|ITI|-
+os.koleksiyon|Koleksiyon.Sözlük.al|get|IT|Veri
+os.koleksiyon|Koleksiyon.Sözlük.var mı|has|IT|Mantık
+os.koleksiyon|Koleksiyon.Sözlük.kaldır|remove|IT|Mantık
+os.koleksiyon|Koleksiyon.Sözlük.anahtarlar|keys|I|Liste
+os.koleksiyon|Koleksiyon.Sözlük.sayı|size|I|Tam Sayı
+os.koleksiyon|Koleksiyon.Küme.kur|set||Handle
+os.koleksiyon|Koleksiyon.Küme.ekle|set_add|IT|-
+os.koleksiyon|Koleksiyon.Küme.var mı|has|IT|Mantık
+os.koleksiyon|Koleksiyon.Küme.kaldır|remove|IT|Mantık
+os.koleksiyon|Koleksiyon.Küme.değerler|keys|I|Liste
+os.koleksiyon|Koleksiyon.Küme.sayı|size|I|Tam Sayı
+os.koleksiyon|Koleksiyon.Kuyruk.kur|queue||Handle
+os.koleksiyon|Koleksiyon.Kuyruk.ekle|push|IT|-
+os.koleksiyon|Koleksiyon.Kuyruk.tam ekle|push|II|-
+os.koleksiyon|Koleksiyon.Kuyruk.liste ekle|push|IL|-
+os.koleksiyon|Koleksiyon.Kuyruk.çıkar|pop|I|Veri
+os.koleksiyon|Koleksiyon.Kuyruk.bak|peek|I|Veri
+os.koleksiyon|Koleksiyon.Kuyruk.sayı|size|I|Tam Sayı
+os.koleksiyon|Koleksiyon.Yığın.kur|stack||Handle
+os.koleksiyon|Koleksiyon.Yığın.ekle|push|IT|-
+os.koleksiyon|Koleksiyon.Yığın.tam ekle|push|II|-
+os.koleksiyon|Koleksiyon.Yığın.liste ekle|push|IL|-
+os.koleksiyon|Koleksiyon.Yığın.çıkar|pop|I|Veri
+os.koleksiyon|Koleksiyon.Yığın.bak|peek|I|Veri
+os.koleksiyon|Koleksiyon.Yığın.sayı|size|I|Tam Sayı
+os.koleksiyon|Koleksiyon.sırala|sort|L|Liste
+os.koleksiyon|Koleksiyon.tersle|reverse|L|Liste
+os.koleksiyon|Koleksiyon.kapat|close|I|-
+os.matematik|Matematik.mutlak|abs|D|Ondalık
+os.matematik|Matematik.karekök|sqrt|D|Ondalık
+os.matematik|Matematik.üs|pow|DD|Ondalık
+os.matematik|Matematik.yuvarla|round|D|Ondalık
+os.matematik|Matematik.aşağı|floor|D|Ondalık
+os.matematik|Matematik.yukarı|ceil|D|Ondalık
+os.matematik|Matematik.en küçük|min|DD|Ondalık
+os.matematik|Matematik.en büyük|max|DD|Ondalık
+os.matematik|Matematik.sınırla|clamp|DDD|Ondalık
+os.matematik|Matematik.sin|sin|D|Ondalık
+os.matematik|Matematik.cos|cos|D|Ondalık
+os.matematik|Matematik.pi|pi||Ondalık
+os.matematik|Matematik.rastgele tam|random_int|II|Tam Sayı
+os.matematik|Matematik.rastgele ondalık|random_real||Ondalık
+os.zaman|Saat.milisaniye|elapsed_ms||Tam Sayı
+os.zaman|Saat.mikrosaniye|elapsed_us||Tam Sayı
+os.zaman|Saat.şimdi|utc||Tam Sayı
+os.zaman|Saat.bekle|wait|I|-
+os.dosya|Dosya.varlık aç|assets_open|P|Handle
+os.dosya|Dosya.kayıt aç|save_open|P|Handle
+os.dosya|Dosya.varlık oku|asset_read|IT|Yazı
+os.dosya|Dosya.kaydet|file_write|ITT|-
+os.dosya|Dosya.bayt kaydet|file_write_bytes|ITB|-
+os.dosya|Dosya.oku|file_read|IT|Yazı
+os.dosya|Dosya.bayt oku|file_read_bytes|IT|Bayt Listesi
+os.dosya|Dosya.var mı|file_exists|IT|Mantık
+os.dosya|Dosya.kaldır|file_delete|IT|-
+os.dosya|Dosya.listele|file_list|IT|Liste
+os.dosya|Dosya.kapat|close|I|-
+os.dosya|Yol.birleştir|path_join|TT|Yazı
+os.dosya|Dosya.yol ekle|path_join|TT|Yazı
+os.json|JSON.ayrıştır|json_parse|T|Handle
+os.json|JSON.üret|json_write|I|Yazı
+os.json|JSON.listele|json_scalar|L|Yazı
+os.json|JSON.yazı|json_scalar|T|Yazı
+os.json|JSON.tam|json_scalar|I|Yazı
+os.json|JSON.ondalık|json_scalar|D|Yazı
+os.json|JSON.değer|json_value|I|Veri
+os.json|JSON.alan|json_member|IT|Veri
+os.json|JSON.öğe|json_at|II|Veri
+os.json|JSON.anahtarlar|json_keys|I|Liste
+os.json|JSON.tür|json_type|I|Yazı
+os.json|JSON.kapat|close|I|-
+os.kodlama|Kodlama.özetle|sha|T|Yazı
+os.kodlama|Kodlama.bayt özetle|sha_bytes|B|Yazı
+os.kodlama|Kodlama.base64 kodla|b64_encode|T|Yazı
+os.kodlama|Kodlama.bayt base64|b64_encode_bytes|B|Yazı
+os.kodlama|Kodlama.base64 çöz|b64_decode|T|Bayt Listesi
+os.kodlama|Kodlama.hex kodla|hex_encode|T|Yazı
+os.kodlama|Kodlama.bayt hex|hex_encode_bytes|B|Yazı
+os.kodlama|Kodlama.hex çöz|hex_decode|T|Bayt Listesi

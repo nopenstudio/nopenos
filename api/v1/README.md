@@ -60,7 +60,7 @@ platformun güvenilir yükleme konumunda bulundur.
 `make api1-sdk` her `os.*` sağlayıcısının `.npm2` dosyasını ve
 `build/api1-sdk/api1.editor.json` Editor kataloğunu üretir. Katalogun kaynak tanımı
 [`sdk/modules.tsv`](sdk/modules.tsv) dosyasıdır. Derleyiciye kullanılan semboller
-`--native-manifest build/api1-sdk/os.metin.npm2 --native-import Metin.Uzunluk os.metin metinuzunluk`
+`--native-manifest build/api1-sdk/os.metin.npm2 --native-import Metin.uzunluk os.metin "metin uzunluk"`
 biçiminde verilir. Korumalı üç açma fiili, aynı nominal tipte `os:sandbox` Ref'i alır.
 Derleyiciye `--host-ref "Varlık Yetkisi" os assets 3 os:sandbox` ve çalıştırıcıya
 `nopenruntime run --assets /uygulama/assets örnek.app` verildiğinde bu fiil salt okunur

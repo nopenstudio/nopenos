@@ -1,15 +1,15 @@
-Saat: Ölçüm'deki Kronometre Başlat.
-Kaynak: "kod=NPA; sonuç=geçti" >> Bayt'taki Metinden.
-Gzip: Kaynak >> Sıkıştırma'daki Gzip Sıkıştır.
-Açılan: Gzip, 512 ile Sıkıştırma'daki Gzip Aç.
-Arşiv: Sıkıştırma'daki Zip Oluştur.
-Arşiv, "rapor.txt", Açılan >> Sıkıştırma'daki Zip Ekle.
-Zip: Arşiv >> Sıkıştırma'daki Zip Yaz.
-Okuyucu: Zip >> Sıkıştırma'daki Zip Aç.
-Alınan: Okuyucu, "rapor.txt", 512 >> Sıkıştırma'daki Zip Oku.
-Metin Değeri: Alınan >> Bayt'taki Metne.
-Kural: "^kod=[A-Z]{3}; " >> Desen'deki Derle.
-Sonuç: Kural, Metin Değeri, "" ile Desen'deki Değiştir.
+Ölçer: Saat'teki başlat.
+Kaynak: "kod=NPA; sonuç=geçti" >> Bayt'teki metinden.
+Gzip: Kaynak >> Sıkıştırma'daki gzip.
+Açılan: Gzip, 512 ile Sıkıştırma'daki gzip aç.
+Arşiv: Sıkıştırma'daki zip kur.
+Arşiv, "rapor.txt", Açılan >> Sıkıştırma'daki zip ekle.
+Zip: Arşiv >> Sıkıştırma'daki zip yaz.
+Okuyucu: Zip >> Sıkıştırma'daki zip aç.
+Alınan: Okuyucu, "rapor.txt", 512 >> Sıkıştırma'daki zip oku.
+Metin Değeri: Alınan >> Bayt'teki metne.
+Kural: "^kod=[A-Z]{3}; " >> Desen'deki derle.
+Sonuç: Kural, Metin Değeri, "" ile Desen'deki değiştir.
 Sonuç tut.
-Geçen: Saat >> Ölçüm'deki Geçen Mikrosaniye.
+Geçen: Ölçer >> Saat'teki ölçümü al.
 Geçen tut.

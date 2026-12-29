@@ -1,13 +1,13 @@
-Varlık Alanı: Varlık Yetkisi >> Dosya'daki Varlıkları Aç.
-Kaynak: Varlık Alanı, "renkler.json" >> Dosya'daki Varlık Oku.
-Belge: Kaynak ile JSON'daki Ayrıştır.
-Ad: Belge, "ad" >> JSON'daki Alan.
-Sözlük Alanı: Koleksiyon'daki Sözlük'teki Oluştur.
-Sözlük Alanı, "renk", Ad >> Koleksiyon'daki Sözlük'teki Koy.
-Seçilen: Sözlük Alanı, "renk" >> Koleksiyon'daki Sözlük'teki Al.
-Sonuç: Seçilen >> Metin'deki Büyük Harf.
+Varlık Alanı: Varlık Yetkisi >> Dosya'daki varlık aç.
+Kaynak: Varlık Alanı, "renkler.json" >> Dosya'daki varlık oku.
+Belge: Kaynak ile JSON'daki ayrıştır.
+Ad: Belge, "ad" >> JSON'daki alan.
+Sözlük Alanı: Koleksiyon'daki Sözlük'daki kur.
+Sözlük Alanı, "renk", Ad >> Koleksiyon'daki Sözlük'daki koy.
+Seçilen: Sözlük Alanı, "renk" >> Koleksiyon'daki Sözlük'daki al.
+Sonuç: Seçilen >> Metin'teki büyüt.
 Sonuç tut.
-Kopya: Sözlük Alanı >> JSON'daki Üret.
+Kopya: Sözlük Alanı >> JSON'daki üret.
 Kopya tut.
-Sözlük Alanı >> Koleksiyon'daki Kapat.
-Belge >> JSON'daki Kapat.
+Sözlük Alanı >> Koleksiyon'daki kapat.
+Belge >> JSON'daki kapat.

@@ -1,6 +1,6 @@
-Kayıt Alanı: Kayıt Yetkisi >> Dosya'daki Kayıtları Aç.
-Özet: "abc" ile Özetle.
-Kayıt Alanı, "sha256.txt", Özet >> Dosya'daki Kaydet.
-Tekrar: Kayıt Alanı, "sha256.txt" >> Dosya'daki Oku.
+Kayıt Alanı: Kayıt Yetkisi >> Dosya'daki kayıt aç.
+Özet: "abc" ile özetle.
+Kayıt Alanı, "sha256.txt", Özet >> Dosya'daki kaydet.
+Tekrar: Kayıt Alanı, "sha256.txt" >> Dosya'daki oku.
 Tekrar tut.
-Kayıt Alanı >> Dosya'daki Kapat.
+Kayıt Alanı >> Dosya'daki kapat.

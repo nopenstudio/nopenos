@@ -2,7 +2,7 @@
 
 **NopenOS**, Nopen Studio tarafından geliştirilen, Linux-Zen → Magma → Kabuk katmanlarına dayanan, C11 NopenScript çalışma zamanı merkezli işletim sistemi ve taşınabilir sistem SDK'sıdır.
 
-> **Kodlama Tertibi ve Yapay Zekâ Kılavuzu:** Bu depodaki tüm geliştiriciler ve yapay zekâ ajanları [AGENTS.md](AGENTS.md) içindeki **NopenScript Dil ve İsimlendirme Anayasası**'na (küçük harfli gömülü operatörler `bas`/`yazdır`/`ise`/`tekrarla`, boşluklu doğal Türkçe fiil yüzeyi, eksiksiz Türkçe karakter, alt çizgisiz yüzey) uymak zorundadır. CI üzerinde `python3 scripts/ns-style-check.py` otomatik denetim uygular.
+NopenScript v2 kaynak adları ve katı derleme kuralları dil anayasasında tanımlanır. [AGENTS.md](AGENTS.md)
 
 ## Mimari Kararlar
 
@@ -11,13 +11,13 @@
 
 ## NopenOS SDK Katmanları (20 Sağlayıcı · 273 Doğal Türkçe Fiil)
 
-Tüm geliştiriciye görünen SDK fiilleri **boşluklu doğal Türkçe** ile adlandırılır (alt kattaki C11/NPM2 ABI sembolleri geriye dönük uyumluluk için korunur):
+NopenScript v2 kataloğu kısa, küçük harfli fiiller kullanır. NPM2 sembolleri modül yolu ve fiilden üretilir. 20 sağlayıcının manifesti birleşik v2 mühür listesiyle doğrulanır. [NPM2 mühürleri](api/v4/sdk/npm2-v2.sha256)
 
 | Katman | Sağlayıcılar | Kapsam |
 | --- | --- | --- |
-| **API 1** ([`api/v1`](api/v1/README.md)) | 9 sağlayıcı · 110 fiil | `Sistem`, `Konsol`, `Dosya`, `Metin`, `Matematik`, `Zaman`, `Koleksiyon`, `JSON`, `Kodlama` |
-| **API 2A** ([`api/v2`](api/v2/README.md)) | +6 sağlayıcı · +80 fiil (190 toplam) | `Bayt`, `Sıkıştırma`, `Kripto`, `Desen`, `Günlük`, `Ölçüm`, `Depo` |
-| **API 3.5** ([`api/v35`](api/v35/README.md)) | +1 sağlayıcı (`os.ag`) · +34 fiil (**224 toplam**) | `Ağ` (`TLS Bağlan`, `UDP Aç`), `HTTP` (`İstek Oluştur`, `Başlık Ekle`, `Durum Kodu`, `Gönder`), `WebSocket` (`Bağlan`, `Metin Gönder`, `Ping Gönder`, `Bekle`, `Al`, `Kapat Kodu`) |
+| **API 1** ([`api/v1`](api/v1/README.md)) | 9 sağlayıcı · 110 fiil | `Sistem`, `Konsol`, `Dosya`, `Metin`, `Matematik`, `Saat`, `Koleksiyon`, `JSON`, `Kodlama` |
+| **API 2A** ([`api/v2`](api/v2/README.md)) | +6 sağlayıcı · +80 fiil (190 toplam) | `Bayt`, `Sıkıştırma`, `Kripto`, `Desen`, `Günlük`, `Saat`, `Depo` |
+| **API 3.5** ([`api/v35`](api/v35/README.md)) | +1 sağlayıcı (`os.ag`) · +34 fiil (**224 toplam**) | `Ağ` (`tls bağlan`, `udp aç`), `HTTP` (`istek`, `başlık yaz`, `durum`, `gönder`), `WebSocket` (`bağlan`, `gönder`, `yokla`, `bekle`, `al`, `kapanış`) |
 | **API 4** ([`api/v4`](api/v4/README.md)) | +4 sağlayıcı · +49 fiil (**273 toplam**) | `Dizin`, `Dosya Sistemi`, `Süreç`, `Ortam`, `Uçbirim`, `Üs` |
 
 ### API 3.5 Güvenlik Sözleşmesi (`os:ag`)
@@ -28,15 +28,15 @@ Tüm geliştiriciye görünen SDK fiilleri **boşluklu doğal Türkçe** ile adl
 ### Örnek NopenScript Kullanımı
 
 ```nopenscript
-Oturum: Ağ Yetkisi >> Ağ'daki Aç.
-İstek: Oturum, "GET", "https://httpbin.org/get" >> HTTP'deki İstek Oluştur.
-İstek, "Accept", "application/json" >> HTTP'deki Başlık Ekle.
-Yanıt: İstek >> HTTP'deki Gönder.
-Kod: Yanıt >> HTTP'deki Durum Kodu.
+Oturum: Ağ Yetkisi >> Ağ'daki aç.
+İstek: Oturum, "GET", "https://httpbin.org/get" >> HTTP'deki istek.
+İstek, "Accept", "application/json" >> HTTP'deki başlık yaz.
+Yanıt: İstek >> HTTP'deki gönder.
+Kod: Yanıt >> HTTP'deki durum.
 Kod tut.
-Yanıt >> HTTP'deki Kapat.
-İstek >> HTTP'deki Kapat.
-Oturum >> Ağ'daki Kapat.
+Yanıt >> HTTP'deki kapat.
+İstek >> HTTP'deki kapat.
+Oturum >> Ağ'daki kapat.
 ```
 
 ## Derleme ve Doğrulama

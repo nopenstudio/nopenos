@@ -1,6 +1,6 @@
 # NopenOS API 4 · Taşınabilir kabuk ve Üs
 
-API 4, NopenScript SDK kataloğuna dört sağlayıcı ve 49 fiil ekler. Birleşik katalog 20 sağlayıcı ve 273 fiil içerir. API 1, 2A ve 3.5'in 16 NPM2 dosyası yeniden kodlanmadan kopyalanır. Test sabitleri güncel ana daldaki manifestlerin baytlarına bağlıdır.
+API 4, NopenScript SDK kataloğuna dört sağlayıcı ve 49 fiil ekler. Birleşik katalog 20 sağlayıcı ve 273 fiil içerir. API 1, 2A ve 3.5'in 16 NPM2 dosyası yeniden kodlanmadan kopyalanır. Birleşik manifestlerin baytları v2 SHA-256 mühür listesine bağlıdır.
 
 | Sağlayıcı | SDK yüzeyi | İzin | Fiil |
 | --- | --- | --- | ---: |
@@ -9,7 +9,7 @@ API 4, NopenScript SDK kataloğuna dört sağlayıcı ve 49 fiil ekler. Birleşi
 | `os.ucbirim` | Uçbirim | `os:ucbirim` | 7 |
 | `os.us` | Üs | `os:us` | 12 |
 
-[Fiiller, NPM2 imzaları ve sözlük](sdk/modules.tsv) ayrı tutulur. Runtime politikaları `os` kökünde `dosya.sistem`, `süreç`, `uçbirim` ve `üs` yollarına bağlanır. NPM2 tür ve politika yolu ayrı biçimlere sahip olduğundan dosya yetkisinin nominal tür adı `os:dosya sistemi` şeklindedir. Eski SDK adları ve manifestleri korunur.
+[Fiiller, NPM2 imzaları ve sözlük](sdk/modules.tsv) ayrı tutulur. Runtime politikaları `os` kökünde `dosya.sistem`, `süreç`, `uçbirim` ve `üs` yollarına bağlanır. NPM2 tür ve politika yolu ayrı biçimlere sahip olduğundan dosya yetkisinin nominal tür adı `os:dosya sistemi` şeklindedir. Yayımlanan fiiller v2 kataloğunda yer alır. NPM2 dosyaları bu adlarla yeniden üretilir.
 
 ## İlk oturum
 
@@ -55,4 +55,4 @@ cmake --build build/cmake-api4
 ctest --test-dir build/cmake-api4 --output-on-failure
 ```
 
-Linux C testlerinde Üs için izole sahte IPC eşine bağlanılır. Testlerde gerçek kapatma veya yeniden başlatma işlemi uygulanmaz. `api4-e2e` gerçek `kabuk.app` paketini normal ve bellek denetimli Runtime ile çalıştırır, sonra 16 eski manifesti doğrular.
+Linux C testlerinde Üs için izole sahte IPC eşine bağlanılır. Testlerde gerçek kapatma veya yeniden başlatma işlemi uygulanmaz. `api4-e2e` gerçek `kabuk.app` paketini normal ve bellek denetimli Runtime ile çalıştırır, sonra 16 alt katman manifestini ve birleşik v2 mühürlerini doğrular.

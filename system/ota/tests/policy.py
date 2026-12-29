@@ -12,7 +12,7 @@ def main(dotnet, compiler, runtime, build):
     with tempfile.TemporaryDirectory(prefix="ota-policy-", dir=build) as work:
         app = Path(work) / "yetkisiz.app"
         subprocess.run([
-            dotnet, compiler, "compile", source, "-o", app,
+            dotnet, compiler, "compile", source, "--katı", "-o", app,
             "--host-ref", "Güncelleme Yetkisi", "os", "güncelleme", "3", "os:güncelleme",
         ], check=True)
         denied = subprocess.run([runtime, "run", app], capture_output=True, text=True)

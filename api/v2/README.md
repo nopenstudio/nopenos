@@ -23,7 +23,7 @@ test sırasında çalışır.
 
 `make api2-sdk`, eski ve yeni `.npm2` dosyalarıyla birleşik
 `build/api2-sdk/api2.editor.json` kataloğunu üretir. Bir NPM2 fiilini
-`--native-manifest build/api2-sdk/os.bayt.npm2 --native-import Bayt.Metinden os.bayt baytmetinden`
+`--native-manifest build/api2-sdk/os.bayt.npm2 --native-import Bayt.metinden os.bayt "bayt metinden"`
 ile bağla. SDK kataloğundaki her sağlayıcı ve fiil aynı çalıştırıcıda doğrulanır.
 
 Gömülü host, paylaşılan `nopen_api2_script` kitaplığını bağlayarak altı
@@ -62,7 +62,7 @@ Aynı süreçte birden çok sağlayıcı için birleşik SDK girişini kullan.
 - Kripto anahtarı 32 bayt ve nonce 12 bayttır. Çağıran aynı anahtarla nonce
   tekrarını önler. `Şifrele` ve `Çöz` AAD alır. `ŞifreleSade` ile `ÇözSade`
   boş AAD kullanır. Paket, şifreli metnin ardına 16 baytlık etiket ekler.
-  Çözme, düz metni ayırmadan önce etiketi doğrular. `Kripto.Aç`, `os:kripto`
+  Çözme, düz metni ayırmadan önce etiketi doğrular. `Kripto.aç`, `os:kripto`
   yetkisi ve çalıştırıcıda `--random` ister. Rastgelelik kaynağı kullanılamazsa
   fiil hata döndürür. PBKDF2 çıktı tavanı 4096 bayt, toplam PRF iş tavanı
   10 milyon çağrıdır.
@@ -77,7 +77,7 @@ Aynı süreçte birden çok sağlayıcı için birleşik SDK girişini kullan.
   mesaj]` biçimindedir. Varsayılan seviye Bilgi'dir. Tam halka tamponu en eski
   kaydı bırakır. Kronometre nanosaniye ve mikrosaniye döndürür. Ölçüm çözünürlüğünü
   host saati belirler.
-- `Depo.Aç` için `--host-ref "Kayıt Yetkisi" os save 3 os:sandbox` ve çalıştırıcıda
+- `Depo.aç` için `--host-ref "Kayıt Yetkisi" os save 3 os:sandbox` ve çalıştırıcıda
   `--save DİZİN` gerekir. Değerler ikili, anahtarlar UTF‑8'dir. Bir dosyayı aynı
   anda tek yazıcı kullanır. `TopluKaydet`, `Sıkıştır` ve başarılı `Kapat` eski
   anlık görüntüyü atomik olarak değiştirir. Açık bir deponun bağlamı kapatılırsa

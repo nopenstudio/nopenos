@@ -1,4 +1,4 @@
-oluştur |Konsol Oturumu|.
+oluştur |Çıkış Oturumu|.
 oluştur |Dizin Oturumu|.
 oluştur |Süreç Oturumu|.
 oluştur |Uçbirim Oturumu|.
@@ -19,113 +19,113 @@ oluştur |Hata|.
 oluştur |Çalışıyor|.
 oluştur |Paket İçeriği|.
 oluştur |Olay|.
-Konsol Oturumu'in değeri = [] ise {
-    Konsol Oturumu: Konsol Yetkisi >> Konsol'daki Aç.
-    Dizin Oturumu: Dizin Yetkisi >> Dizin'deki Aç.
-    Süreç Oturumu: Süreç Yetkisi >> Süreç'teki Aç.
-    Uçbirim Oturumu: Uçbirim Yetkisi >> Uçbirim'deki Aç.
+Çıkış Oturumu'in değeri = [] ise {
+    Çıkış Oturumu: Konsol Yetkisi >> Konsol'daki aç.
+    Dizin Oturumu: Dizin Yetkisi >> Dizin'deki aç.
+    Süreç Oturumu: Süreç Yetkisi >> Süreç'teki aç.
+    Uçbirim Oturumu: Uçbirim Yetkisi >> Uçbirim'deki aç.
     Kabuk Açık: 1.
     Aktif Çocuk: 0.
     Son Çıkış: 0.
     Komut Geçmişi: "".
-    Konsol Oturumu'in değeri, "NopenShell\n" >> Konsol'daki Yazdır.
+    Çıkış Oturumu'in değeri, "NopenShell\n" >> Konsol'daki yaz.
 }
 Aktif Çocuk'in değeri = 0 ise {
-    Olay: Uçbirim Oturumu'in değeri, 4294967295 >> Uçbirim'deki Olay Bekle.
+    Olay: Uçbirim Oturumu'in değeri, 4294967295 >> Uçbirim'deki bekle.
     Olay'in değeri = "son" ise { Kabuk Açık: 0. }
-    Olay'in değeri = "kesme" ise { Konsol Oturumu'in değeri, "kesme\n" >> Konsol'daki Yazdır. }
+    Olay'in değeri = "kesme" ise { Çıkış Oturumu'in değeri, "kesme\n" >> Konsol'daki yaz. }
     Olay'in değeri = "tuş" ise { Olay: "satır". }
     Olay'in değeri = "satır" ise {
-        Satır: Uçbirim Oturumu'in değeri >> Uçbirim'deki Satır Al.
-        Satır: Satır'in değeri >> Metin'deki Kırp.
-        Uzunluk: Satır'in değeri >> Metin'deki Uzunluk.
+        Satır: Uçbirim Oturumu'in değeri >> Uçbirim'deki satır.
+        Satır: Satır'in değeri >> Metin'teki kırp.
+        Uzunluk: Satır'in değeri >> Metin'teki uzunluk.
         (Uzunluk'in değeri = 0) değil ise {
             Komut Geçmişi: Komut Geçmişi'in değeri + Satır'in değeri + "\n".
         }
         Satır'in değeri = "çıkış" ise { Kabuk Açık: 0. }
         Satır'in değeri = "yardım" ise {
-            Konsol Oturumu'in değeri, "yardım · konum · git · liste · oku · yaz · ortam · geçmiş · temizle · çalıştır · çıkış\n" >> Konsol'daki Yazdır.
+            Çıkış Oturumu'in değeri, "yardım · konum · git · liste · oku · yaz · ortam · geçmiş · temizle · çalıştır · çıkış\n" >> Konsol'daki yaz.
         }
         Satır'in değeri = "konum" ise {
-            Akış: Dizin Oturumu'in değeri >> Dizin'deki Geçerli.
-            Konsol Oturumu'in değeri, Akış'in değeri + "\n" >> Konsol'daki Yazdır.
+            Akış: Dizin Oturumu'in değeri >> Dizin'deki geçerli.
+            Çıkış Oturumu'in değeri, Akış'in değeri + "\n" >> Konsol'daki yaz.
         }
         Satır'in değeri = "liste" ise {
-            Akış: Dizin Oturumu'in değeri, "." >> Dizin'deki Listele.
-            Konsol Oturumu'in değeri, Akış'in değeri + "\n" >> Konsol'daki Yazdır.
+            Akış: Dizin Oturumu'in değeri, "." >> Dizin'deki liste.
+            Çıkış Oturumu'in değeri, Akış'in değeri + "\n" >> Konsol'daki yaz.
         }
         Satır'in değeri = "ortam" ise {
-            Akış: Süreç Oturumu'in değeri >> Ortam'daki Listele.
-            Konsol Oturumu'in değeri, Akış'in değeri + "\n" >> Konsol'daki Yazdır.
+            Akış: Süreç Oturumu'in değeri >> Ortam'daki listele.
+            Çıkış Oturumu'in değeri, Akış'in değeri + "\n" >> Konsol'daki yaz.
         }
         Satır'in değeri = "ortam durum" ise {
-            Konsol Oturumu'in değeri, "Üs yetkisi bu oturumda kapalı.\n" >> Konsol'daki Yazdır.
+            Çıkış Oturumu'in değeri, "Üs yetkisi bu oturumda kapalı.\n" >> Konsol'daki yaz.
         }
         Satır'in değeri = "geçmiş" ise {
-            Konsol Oturumu'in değeri, Komut Geçmişi'in değeri >> Konsol'daki Yazdır.
+            Çıkış Oturumu'in değeri, Komut Geçmişi'in değeri >> Konsol'daki yaz.
         }
-        Satır'in değeri = "temizle" ise { Uçbirim Oturumu'in değeri >> Uçbirim'deki Temizle. }
-        Durum: Satır'in değeri, "git " >> Metin'deki Başlar Mı.
+        Satır'in değeri = "temizle" ise { Uçbirim Oturumu'in değeri >> Uçbirim'deki temizle. }
+        Durum: Satır'in değeri, "git " >> Metin'teki başlar mı.
         Durum'in değeri ise {
-            Kalan: Satır'in değeri, 4, Uzunluk'in değeri - 4 >> Metin'deki Parçala.
-            Son Çıkış: Dizin Oturumu'in değeri, Kalan'in değeri >> Dizin'deki Değiştir.
-            (Son Çıkış'in değeri = 0) değil ise { Konsol Oturumu'in değeri, "Dizin değiştirilemedi.\n" >> Konsol'daki Yazdır. }
+            Kalan: Satır'in değeri, 4, Uzunluk'in değeri - 4 >> Metin'teki parçala.
+            Son Çıkış: Dizin Oturumu'in değeri, Kalan'in değeri >> Dizin'deki değiştir.
+            (Son Çıkış'in değeri = 0) değil ise { Çıkış Oturumu'in değeri, "Dizin değiştirilemedi.\n" >> Konsol'daki yaz. }
         }
-        Durum: Satır'in değeri, "oku " >> Metin'deki Başlar Mı.
+        Durum: Satır'in değeri, "oku " >> Metin'teki başlar mı.
         Durum'in değeri ise {
-            Kalan: Satır'in değeri, 4, Uzunluk'in değeri - 4 >> Metin'deki Parçala.
-            Durum: Dizin Oturumu'in değeri, Kalan'in değeri >> Dizin'deki Var Mı.
+            Kalan: Satır'in değeri, 4, Uzunluk'in değeri - 4 >> Metin'teki parçala.
+            Durum: Dizin Oturumu'in değeri, Kalan'in değeri >> Dizin'deki var mı.
             Durum'in değeri ise {
-                Akış: Dizin Oturumu'in değeri, Kalan'in değeri >> Dosya Sistemi'ndeki Oku.
-                Konsol Oturumu'in değeri, Akış'in değeri + "\n" >> Konsol'daki Yazdır.
+                Akış: Dizin Oturumu'in değeri, Kalan'in değeri >> Dosya Sistemi'ndeki oku.
+                Çıkış Oturumu'in değeri, Akış'in değeri + "\n" >> Konsol'daki yaz.
             }
-            Durum'in değeri değil ise { Konsol Oturumu'in değeri, "Dosya bulunamadı.\n" >> Konsol'daki Yazdır. }
+            Durum'in değeri değil ise { Çıkış Oturumu'in değeri, "Dosya bulunamadı.\n" >> Konsol'daki yaz. }
         }
-        Durum: Satır'in değeri, "yaz " >> Metin'deki Başlar Mı.
+        Durum: Satır'in değeri, "yaz " >> Metin'teki başlar mı.
         Durum'in değeri ise {
-            Kalan: Satır'in değeri, 4, Uzunluk'in değeri - 4 >> Metin'deki Parçala.
-            Parçalar: Kalan'in değeri, " " >> Metin'deki Böl.
+            Kalan: Satır'in değeri, 4, Uzunluk'in değeri - 4 >> Metin'teki parçala.
+            Parçalar: Kalan'in değeri, " " >> Metin'teki böl.
             Dosya Adı: (Parçalar'in değeri)_1_.
-            Ad Uzunluğu: Dosya Adı'in değeri >> Metin'deki Uzunluk.
-            Durum: Kalan'in değeri, " " >> Metin'deki İçerir.
+            Ad Uzunluğu: Dosya Adı'in değeri >> Metin'teki uzunluk.
+            Durum: Kalan'in değeri, " " >> Metin'teki içerir.
             Durum'in değeri ise {
-                Paket İçeriği: Kalan'in değeri, Ad Uzunluğu'in değeri + 1, Uzunluk'in değeri - Ad Uzunluğu'in değeri - 5 >> Metin'deki Parçala.
-                Son Çıkış: Dizin Oturumu'in değeri, Dosya Adı'in değeri, Paket İçeriği'in değeri >> Dosya Sistemi'ndeki Yaz.
-                (Son Çıkış'in değeri = 0) değil ise { Konsol Oturumu'in değeri, "Dosya yazılamadı.\n" >> Konsol'daki Yazdır. }
+                Paket İçeriği: Kalan'in değeri, Ad Uzunluğu'in değeri + 1, Uzunluk'in değeri - Ad Uzunluğu'in değeri - 5 >> Metin'teki parçala.
+                Son Çıkış: Dizin Oturumu'in değeri, Dosya Adı'in değeri, Paket İçeriği'in değeri >> Dosya Sistemi'ndeki yaz.
+                (Son Çıkış'in değeri = 0) değil ise { Çıkış Oturumu'in değeri, "Dosya yazılamadı.\n" >> Konsol'daki yaz. }
             }
         }
-        Durum: Satır'in değeri, "çalıştır " >> Metin'deki Başlar Mı.
+        Durum: Satır'in değeri, "çalıştır " >> Metin'teki başlar mı.
         Durum'in değeri ise {
-            Kalan: Satır'in değeri, 9, Uzunluk'in değeri - 9 >> Metin'deki Parçala.
-            Parçalar: Kalan'in değeri, " " >> Metin'deki Böl.
+            Kalan: Satır'in değeri, 9, Uzunluk'in değeri - 9 >> Metin'teki parçala.
+            Parçalar: Kalan'in değeri, " " >> Metin'teki böl.
             Dosya Adı: (Parçalar'in değeri)_1_.
-            Ad Uzunluğu: Dosya Adı'in değeri >> Metin'deki Uzunluk.
+            Ad Uzunluğu: Dosya Adı'in değeri >> Metin'teki uzunluk.
             Argümanlar: [].
-            Durum: Kalan'in değeri, " " >> Metin'deki İçerir.
+            Durum: Kalan'in değeri, " " >> Metin'teki içerir.
             Durum'in değeri ise {
-                Kalan: Kalan'in değeri, Ad Uzunluğu'in değeri + 1, Uzunluk'in değeri - Ad Uzunluğu'in değeri - 10 >> Metin'deki Parçala.
-                Argümanlar: Kalan'in değeri, " " >> Metin'deki Böl.
+                Kalan: Kalan'in değeri, Ad Uzunluğu'in değeri + 1, Uzunluk'in değeri - Ad Uzunluğu'in değeri - 10 >> Metin'teki parçala.
+                Argümanlar: Kalan'in değeri, " " >> Metin'teki böl.
             }
-            Aktif Çocuk: Süreç Oturumu'in değeri, Dosya Adı'in değeri, Argümanlar'in değeri, ".", "{}" >> Süreç'teki Başlat.
-            (Aktif Çocuk'in değeri = 0) değil ise { Aktif Çocuk'in değeri >> Süreç'teki Girdi Kapat. }
+            Aktif Çocuk: Süreç Oturumu'in değeri, Dosya Adı'in değeri, Argümanlar'in değeri, ".", "{}" >> Süreç'teki başlat.
+            (Aktif Çocuk'in değeri = 0) değil ise { Aktif Çocuk'in değeri >> Süreç'teki girdiyi bitir. }
             Aktif Çocuk'in değeri = 0 ise {
                 Son Çıkış: 127.
-                Konsol Oturumu'in değeri, "Program başlatılamadı." >> Konsol'daki Yazdır.
+                Çıkış Oturumu'in değeri, "Program başlatılamadı." >> Konsol'daki yaz.
             }
         }
     }
 }
 (Aktif Çocuk'in değeri = 0) değil ise {
-    Akış: Aktif Çocuk'in değeri, 25 >> Süreç'teki Çıktı Oku.
-    Hata: Aktif Çocuk'in değeri, 0 >> Süreç'teki Hata Oku.
-    (Akış'in değeri = "") değil ise { Konsol Oturumu'in değeri, Akış'in değeri >> Konsol'daki Yazdır. }
-    (Hata'in değeri = "") değil ise { Konsol Oturumu'in değeri, Hata'in değeri >> Konsol'daki Yazdır. }
-    Çalışıyor: Aktif Çocuk'in değeri >> Süreç'teki Durum.
+    Akış: Aktif Çocuk'in değeri, 25 >> Süreç'teki çıktı.
+    Hata: Aktif Çocuk'in değeri, 0 >> Süreç'teki hata.
+    (Akış'in değeri = "") değil ise { Çıkış Oturumu'in değeri, Akış'in değeri >> Konsol'daki yaz. }
+    (Hata'in değeri = "") değil ise { Çıkış Oturumu'in değeri, Hata'in değeri >> Konsol'daki yaz. }
+    Çalışıyor: Aktif Çocuk'in değeri >> Süreç'teki durum.
     Çalışıyor'in değeri = 0 ise {
         Akış'in değeri = "" ise {
             Hata'in değeri = "" ise {
-                Son Çıkış: Aktif Çocuk'in değeri, 0 >> Süreç'teki Bekle.
-                Aktif Çocuk'in değeri >> Süreç'teki Kapat.
+                Son Çıkış: Aktif Çocuk'in değeri, 0 >> Süreç'teki bekle.
+                Aktif Çocuk'in değeri >> Süreç'teki kapat.
                 Aktif Çocuk: 0.
             }
         }
@@ -133,8 +133,8 @@ Aktif Çocuk'in değeri = 0 ise {
 }
 Kabuk Açık'in değeri = 1 ise tekrarla.
 Kabuk Açık'in değeri = 0 ise {
-    Dizin Oturumu'in değeri >> Dosya Sistemi'ndeki Kapat.
-    Süreç Oturumu'in değeri >> Süreç'teki Kapat.
-    Uçbirim Oturumu'in değeri >> Uçbirim'deki Kapat.
-    Konsol Oturumu'in değeri >> Konsol'daki Kapat.
+    Dizin Oturumu'in değeri >> Dosya Sistemi'ndeki oturumu kapat.
+    Süreç Oturumu'in değeri >> Süreç'teki kapat.
+    Uçbirim Oturumu'in değeri >> Uçbirim'deki kapat.
+    Çıkış Oturumu'in değeri >> Konsol'daki kapat.
 }

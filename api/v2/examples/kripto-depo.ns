@@ -1,23 +1,23 @@
-Uyum: Sistem'deki Api Uyumluluğu.
+Uyum: Sistem'deki uyum.
 Uyum tut.
-Üreteç: Rastgele Yetkisi >> Kripto'daki Aç.
-Anahtar: Üreteç, 32 >> Kripto'daki Rastgele Bayt.
-Nonce: Üreteç, 12 >> Kripto'daki Rastgele Bayt.
-Yazı Veri: "{\"ad\":\"NopenOS\",\"sürüm\":2}".
-Düz: Yazı Veri ile Bayt'taki Metinden.
-Bağlam: "depo-v1" >> Bayt'taki Metinden.
-Şifreli: Anahtar, Nonce, Bağlam, Düz >> Kripto'daki Şifrele.
-Depo Alanı: Kayıt Yetkisi, "uygulama.nkv" >> Depo'daki Aç.
-Depo Alanı, "belge", Şifreli >> Depo'daki Koy.
-Depo Alanı >> Depo'daki Toplu Kaydet.
-Depo Alanı >> Depo'daki Kapat.
-Okuma Alanı: Kayıt Yetkisi, "uygulama.nkv" ile Depo'daki Aç.
-Kayıt: Okuma Alanı, "belge" >> Depo'daki Al.
-Çözülen: Anahtar, Nonce, Bağlam, Kayıt >> Kripto'daki Çöz.
-Doğrulama: Düz, Çözülen >> Kripto'daki Sabit Zaman Eşit.
+Üreteç: Rastgele Yetkisi >> Kripto'daki aç.
+Anahtar: Üreteç, 32 >> Kripto'daki rastgele.
+Nonce: Üreteç, 12 >> Kripto'daki rastgele.
+Belge Metni: "{\"ad\":\"NopenOS\",\"sürüm\":2}".
+Düz: Belge Metni ile Bayt'teki metinden.
+Bağlam: "depo-v1" >> Bayt'teki metinden.
+Şifreli: Anahtar, Nonce, Bağlam, Düz >> Kripto'daki şifrele.
+Depo Alanı: Kayıt Yetkisi, "uygulama.nkv" >> Depo'daki aç.
+Depo Alanı, "belge", Şifreli >> Depo'daki koy.
+Depo Alanı >> Depo'daki kaydet.
+Depo Alanı >> Depo'daki kapat.
+Okuma Alanı: Kayıt Yetkisi, "uygulama.nkv" ile Depo'daki aç.
+Kayıt: Okuma Alanı, "belge" >> Depo'daki al.
+Çözülen: Anahtar, Nonce, Bağlam, Kayıt >> Kripto'daki çöz.
+Doğrulama: Düz, Çözülen >> Kripto'daki eşit.
 Doğrulama tut.
-Geri: Çözülen >> Bayt'taki Metne.
-Belge: Geri >> JSON'daki Ayrıştır.
-Ad: Belge, "ad" >> JSON'daki Alan.
+Geri: Çözülen >> Bayt'teki metne.
+Belge: Geri >> JSON'daki ayrıştır.
+Ad: Belge, "ad" >> JSON'daki alan.
 Ad tut.
-Okuma Alanı >> Depo'daki Kapat.
+Okuma Alanı >> Depo'daki kapat.

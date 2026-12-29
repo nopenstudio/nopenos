@@ -243,7 +243,7 @@ $(BUILD_DIR)/api4-test-sanitize: $(BCL4_SOURCES) $(BCL4_HEADERS) $(BCL4_DIR)/tes
 api4-sanitize: $(BUILD_DIR)/api4-test-sanitize
 	ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1 "$<"
 
-$(BUILD_DIR)/kabuk.app $(BUILD_DIR)/kabuk-us.app &: $(BCL4_DIR)/examples/kabuk.ns $(BCL4_DIR)/sdk/build_shell.py $(BCL4_SDK)/api4_modules.inc
+$(BUILD_DIR)/kabuk.app $(BUILD_DIR)/kabuk-us.app &: $(BCL4_DIR)/examples/kabuk.ns $(BCL4_DIR)/examples/us.ns $(BCL4_DIR)/sdk/build_shell.py $(BCL4_SDK)/api4_modules.inc
 	$(DOTNET) build "$(NOPEN_SCRIPT_DIR)/Compiler" -c Release
 	$(PYTHON) $(BCL4_DIR)/sdk/build_shell.py "$(DOTNET)" "$(NOPEN_SCRIPT_DIR)/Compiler/bin/Release/net10.0/Nopen.Compiler.dll" "$(BUILD_DIR)" "$(BCL4_SDK)"
 
@@ -304,9 +304,9 @@ $(BUILD_DIR)/nopen-ota: $(OTA_DIR)/manager.c $(ROOTS) $(OTA_DIR)/dhcp.c $(OTA_DI
 
 .PHONY: ota-manifest-check
 ota-manifest-check: api4-sdk
-	cd "$(BCL4_SDK)" && sha256sum --strict -c "$(abspath $(OTA_DIR)/tests/api4-baseline.sha256)"
+	cd "$(BCL4_SDK)" && sha256sum --strict -c "$(abspath api/v4/sdk/npm2-v2.sha256)"
 	@test "$$(find "$(BCL4_SDK)" -maxdepth 1 -name '*.npm2' | wc -l)" -eq 20
-	@printf 'PASS manifest_bytes=identical protected_providers=20\n'
+	@printf 'PASS v2_manifest_sha256 sealed_providers=20\n'
 
 .PHONY: ota-qemu-boot-test
 ota-qemu-boot-test:

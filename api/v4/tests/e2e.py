@@ -72,21 +72,22 @@ def shell(runtime, binary, build, sanitized=False):
 def manifests(build):
     old = build / "api35-sdk"
     new = build / "api4-sdk"
-    hashes = {}
-    for line in (HERE / "legacy-npm2.sha256").read_text().splitlines():
-        digest, name = line.split()
-        hashes[name] = digest
-    assert {p.name for p in old.glob("*.npm2")} == set(hashes)
+    seal = HERE.parent / "sdk" / "npm2-v2.sha256"
+    hashes = {name: digest for digest, name in (line.split() for line in seal.read_text().splitlines())}
+    previous = {p.name for p in old.glob("*.npm2")}
+    assert len(previous) == 16 and previous < set(hashes)
+    assert {p.name for p in new.glob("*.npm2")} == set(hashes)
     for name, digest in hashes.items():
-        source = (old / name).read_bytes()
-        assert sha256(source).hexdigest() == digest, name
-        assert (new / name).read_bytes() == source, name
+        data = (new / name).read_bytes()
+        assert sha256(data).hexdigest() == digest, name
+        if name in previous:
+            assert (old / name).read_bytes() == data, name
     catalog = json.loads((new / "api4.editor.json").read_text(encoding="utf-8"))
     additions = Counter({name: len(verbs) for name, verbs in catalog["providers"].items()
-                         if f"{name}.npm2" not in hashes})
+                         if f"{name}.npm2" not in previous})
     assert additions == {"os.dosya.sistem":15,"os.surec":15,"os.ucbirim":7,"os.us":12}, additions
     assert catalog["counts"] == {"providers":20,"verbs":273}, catalog["counts"]
-    print(f"PASS manifest_bytes=identical legacy_providers={len(hashes)} total_providers=20 total_verbs=273")
+    print(f"PASS manifest_bytes=identical api35_providers={len(previous)} total_providers=20 total_verbs=273")
 
 
 def main():

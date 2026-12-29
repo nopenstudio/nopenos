@@ -48,6 +48,7 @@ def generate(destination, older):
         shutil.copyfile(legacy, destination / legacy.name)
     catalog["version"] = 4
     catalog["providers"].update(modules)
+    sdk.validate_catalog(catalog["providers"])
     catalog["capabilities"].update({
         provider: dict(root="os", path=path, roles=3, nominal=nominal)
         for provider, (path, nominal) in PERMISSIONS.items()

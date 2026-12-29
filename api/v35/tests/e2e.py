@@ -211,29 +211,29 @@ with tempfile.TemporaryDirectory(dir=build) as tmp:
     work = Path(tmp)
     bot_app = work / "bot-gateway.app"
     bot_verbs = [
-        "Sistem.Argüman",
-        "Ağ.Aç", "Ağ.Kapat",
-        "HTTP.İstek Oluştur", "HTTP.Başlık Ekle", "HTTP.Gövde Ayarla", "HTTP.Gönder",
-        "HTTP.Durum Kodu", "HTTP.Başlık Al", "HTTP.Gövde", "HTTP.Kapat",
-        "JSON.Ayrıştır", "JSON.Alan", "JSON.Kapat",
-        "WebSocket.Bağlan", "WebSocket.Al", "WebSocket.Ping Gönder",
-        "WebSocket.Metin Gönder", "WebSocket.Kapat",
+        "Sistem.argüman",
+        "Ağ.aç", "Ağ.kapat",
+        "HTTP.istek", "HTTP.başlık yaz", "HTTP.gövde yaz", "HTTP.gönder",
+        "HTTP.durum", "HTTP.başlık", "HTTP.gövde", "HTTP.kapat",
+        "JSON.ayrıştır", "JSON.alan", "JSON.kapat",
+        "WebSocket.bağlan", "WebSocket.al", "WebSocket.yokla",
+        "WebSocket.gönder", "WebSocket.kapat",
     ]
     run([
-        dotnet, str(compiler), "compile", str(root / "examples/bot-gateway.ns"), "-o", str(bot_app),
+        dotnet, str(compiler), "compile", str(root / "examples/bot-gateway.ns"), "--katı", "-o", str(bot_app),
         *compile_options(bot_verbs, [("Ağ Yetkisi", "ag", "os:ag")]),
     ])
 
     # 2. Negative syntax check: parenthesized call rejected
     bad_ns = work / "bad.ns"
-    bad_ns.write_text("HTTP'deki Gönder(1).\n", encoding="utf-8")
-    run([dotnet, str(compiler), "validate", str(bad_ns), *compile_options(["HTTP.Gönder"])], code=1)
+    bad_ns.write_text("HTTP'deki gönder(1).\n", encoding="utf-8")
+    run([dotnet, str(compiler), "validate", str(bad_ns), "--katı", *compile_options(["HTTP.gönder"])], code=1)
     print("PASS parenthesized-call syntax rejected")
 
     # 3. Validate entire 16-provider SDK catalog with NopenScript compiler
     cat_ns = work / "catalog.ns"
     cat_ns.write_text("1 tut.\n", encoding="utf-8")
-    run([dotnet, str(compiler), "validate", str(cat_ns), *compile_options(list(aliases.keys()))])
+    run([dotnet, str(compiler), "validate", str(cat_ns), "--katı", *compile_options(list(aliases.keys()))])
     print(f"PASS SDK_CATALOG providers={len(catalog['providers'])} verbs={len(aliases)}")
 
     # 4. Default deny without --net-allow -> POLICY_REQUEST denied
@@ -309,33 +309,32 @@ with tempfile.TemporaryDirectory(dir=build) as tmp:
         assert tls_gw.events == ["login", "ws_open", "ws_ping", "ws_identify", "ws_close_1000"], tls_gw.events
         print("PASS bot-gateway.app TLS (HTTPS POST + WSS TLS 1.2/1.3 + Ping/Pong + Close 1000)")
 
-        # 7. Verify NopenScript `Temel Al` operator with spaced natural Turkish NopenOS API 3.5 HTTP/JSON SDK
+        # 7. Verify NopenScript `kat` operator with spaced natural Turkish NopenOS API 3.5 HTTP/JSON SDK
         temel_ns = work / "temel_al_http.ns"
         temel_ns.write_text("""
-HTTP'yi Temel Al.
-JSON'u Temel Al.
-Giriş Adresi: 0 >> Sistem'deki Argüman.
-Bot Anahtarı: 1 >> Sistem'deki Argüman.
-Ağ Oturumu: Ağ Yetkisi >> Ağ'daki Aç.
-İstek: Ağ Oturumu, "POST", Giriş Adresi >> İstek Oluştur.
-İstek, "Authorization", Bot Anahtarı >> Başlık Ekle.
-İstek, "Content-Type", "application/json" >> Başlık Ekle.
-İstek, "{\\"bot\\":\\"nopen-bot\\"}" >> Gövde Ayarla.
-Yanıt: İstek >> Gönder.
-Kod: Yanıt >> Durum Kodu.
+HTTP'yi kat.
+Giriş Adresi: 0 >> Sistem'deki argüman.
+Bot Anahtarı: 1 >> Sistem'deki argüman.
+Ağ Oturumu: Ağ Yetkisi >> Ağ'daki aç.
+Paket: Ağ Oturumu, "POST", Giriş Adresi >> istek.
+Paket, "Authorization", Bot Anahtarı >> başlık yaz.
+Paket, "Content-Type", "application/json" >> başlık yaz.
+Paket, "{\\"bot\\":\\"nopen-bot\\"}" >> gövde yaz.
+Yanıt: Paket >> gönder.
+Kod: Yanıt >> durum.
 Kod tut.
-Gövde Metni: Yanıt >> Gövde.
-Veri: Gövde Metni >> Ayrıştır.
-Kimlik: Veri, "session_id" >> Alan. // @wire
+Gövde Metni: Yanıt >> gövde.
+Veri: Gövde Metni >> JSON'daki ayrıştır.
+Kimlik: Veri, "session_id" >> JSON'daki alan. // @wire
 Kimlik tut.
-Veri >> JSON'daki Kapat.
-Yanıt >> HTTP'deki Kapat.
-İstek >> HTTP'deki Kapat.
-Ağ Oturumu >> Ağ'daki Kapat.
+Veri >> JSON'daki kapat.
+Yanıt >> HTTP'deki kapat.
+Paket >> HTTP'deki kapat.
+Ağ Oturumu >> Ağ'daki kapat.
 """, encoding="utf-8")
         temel_app = work / "temel_al_http.app"
         run([
-            dotnet, str(compiler), "compile", str(temel_ns), "-o", str(temel_app),
+            dotnet, str(compiler), "compile", str(temel_ns), "--katı", "-o", str(temel_app),
             *compile_options(bot_verbs, [("Ağ Yetkisi", "ag", "os:ag")]),
         ])
         tls_gw.events.clear()
@@ -346,6 +345,6 @@ Ağ Oturumu >> Ağ'daki Kapat.
             str(temel_app), f"https://127.0.0.1:{tls_gw.port}/api/login", "Bot gizli-35",
         ])
         assert "= 200\n" in stdout and "= oturum-99\n" in stdout, stdout
-        print("PASS API 3.5 SDK with `Temel Al` operator (HTTP'yi Temel Al. / JSON'u Temel Al.)")
+        print("PASS API 3.5 SDK with `kat` operator (HTTP'yi kat.)")
     finally:
         tls_gw.stop()

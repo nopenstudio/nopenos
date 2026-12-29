@@ -60,8 +60,14 @@ class Qmp:
             time.sleep(.1)
 
     def key(self, *keys):
-        self.call("send-key", keys=[{"type": "qcode", "data": key} for key in keys], **{"hold-time": 55})
-        time.sleep(.13)
+        # Keep key release explicit so single-vCPU TCG cannot defer it into the next chord.
+        for down in (True, False):
+            order = keys if down else reversed(keys)
+            self.call("input-send-event", events=[
+                {"type": "key", "data": {"key": {"type": "qcode", "data": key}, "down": down}}
+                for key in order
+            ])
+            time.sleep(.13)
 
     def pixel(self, destination, x, y):
         return self.region(destination, x, y, 1, 1)

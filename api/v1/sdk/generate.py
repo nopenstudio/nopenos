@@ -1,6 +1,7 @@
 """Generate NPM2 wire descriptors and a native export table from modules.tsv."""
 from collections import defaultdict
 import json
+import re
 from pathlib import Path
 import struct
 import sys
@@ -11,19 +12,48 @@ TYPES = {"I": (1, 2, 0), "D": (2, 2, 0), "T": (5, 2, 0), "L": (7, 2, 0),
          "B": (7, 2, 0), "P": (9, 3, 1)}
 
 
+RESERVED = {"oluştur", "ise", "değil", "tekrarla", "tut", "sil", "ile", "kat", "bu", "doğru", "yanlış"}
+WORD = re.compile(r"[^\W\d_]\w*", re.UNICODE)
+
+
+def fold(name):
+    return unicodedata.normalize("NFC", name).translate(str.maketrans("Iİ", "ıi")).lower()
+
+
+def validate_catalog(modules):
+    aliases = set()
+    symbols = set()
+    for provider, entries in modules.items():
+        for entry in entries:
+            alias = entry["alias"]
+            parts = alias.split(".")
+            verb = parts[-1]
+            words = [word for part in parts for word in part.split(" ")]
+            if (len(parts) < 2 or not all(part and part[0].isupper() for part in parts[:-1])
+                or not verb or not verb[0].islower() or "_" in alias
+                or not all(WORD.fullmatch(word) and fold(word) not in RESERVED for word in words)
+                or "buton" in map(fold, words)
+                or any(a.islower() and b.isupper() for word in verb.split() for a, b in zip(word, word[1:]))):
+                raise ValueError(f"Invalid v2 declaration: {provider}: {alias}")
+            key = fold(alias)
+            symbol = entry["symbol"]
+            if key in aliases or symbol in symbols:
+                raise ValueError(f"Colliding v2 declaration: {provider}: {alias}")
+            aliases.add(key)
+            symbols.add(symbol)
+
 def read_modules(source=SOURCE):
     modules = defaultdict(list)
     for line in source.read_text(encoding="utf-8").splitlines():
         if not line or line.startswith("#"):
             continue
         provider, alias, operation, args, result = line.split("|")
-        canonical = unicodedata.normalize("NFC", alias.replace(".", "").replace(" ", "")).translate(
-            str.maketrans({"I": "ı", "İ": "i"})).lower()
+        canonical = fold(alias.replace(".", " "))
         modules[provider].append(dict(alias=alias, symbol=canonical, operation=operation,
                                       arguments=args, result=result))
     for exports in modules.values():
         exports.sort(key=lambda item: item["symbol"].encode())
-        assert len({v["symbol"] for v in exports}) == len(exports)
+    validate_catalog(modules)
     return dict(sorted(modules.items()))
 
 
@@ -51,6 +81,7 @@ def generate(destination, source=SOURCE, version=1, combined=False):
         for provider, exports in original.items():
             (destination / f"{provider}.npm2").write_bytes(wire(provider, exports))
         catalog = dict(sorted((original | modules).items()))
+    validate_catalog(catalog)
     (destination / f"api{version}.editor.json").write_text(
         json.dumps({"version": version, "types": {"I": "Tam Sayı", "D": "Ondalık", "T": "Yazı", "L": "Liste",
                               "B": "Bayt Listesi", "P": "os:sandbox"}, "providers": catalog,

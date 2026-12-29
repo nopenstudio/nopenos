@@ -51,6 +51,7 @@ def generate(destination: Path) -> None:
         for provider, exports in prev.items():
             (destination / f"{provider}.npm2").write_bytes(sdk.wire(provider, exports))
         catalog["providers"].update(prev)
+    sdk.validate_catalog(catalog["providers"])
     catalog["providers"] = dict(sorted(catalog["providers"].items()))
     catalog.pop("reservedProviders", None)
     catalog["capabilities"] = {

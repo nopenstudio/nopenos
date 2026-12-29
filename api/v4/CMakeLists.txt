@@ -18,11 +18,12 @@ endif()
 
 add_library(nopen_api4 STATIC
     src/context.c src/files.c src/process.c src/terminal.c src/admin.c
-    ../../magma/orbit_admin.c)
+    ../../magma/orbit_admin.c ../../magma/sandbox.c ../../nopenium/protocol.c)
 target_include_directories(nopen_api4 PUBLIC include PRIVATE src ../v1/src ../../include)
 target_link_libraries(nopen_api4 PUBLIC nopen_api1 Threads::Threads)
 set_target_properties(nopen_api4 PROPERTIES
     C_STANDARD 11 C_STANDARD_REQUIRED ON C_EXTENSIONS OFF POSITION_INDEPENDENT_CODE ON)
+target_compile_definitions(nopen_api4 PRIVATE _GNU_SOURCE)
 target_compile_options(nopen_api4 PRIVATE -Wall -Wextra -Werror)
 
 option(NPA4_BUILD_TESTS "Build Linux API 4 contract tests" ON)

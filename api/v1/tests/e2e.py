@@ -43,7 +43,7 @@ def compile_options(names, policies):
 
 
 def compile_from(source, destination, names, extras=(), policies=()):
-    run([dotnet, compiler, "compile", source, "-o", destination,
+    run([dotnet, compiler, "compile", source, "--katı", "-o", destination,
          *compile_options(names, policies), *extras])
 
 
@@ -61,9 +61,9 @@ with tempfile.TemporaryDirectory(dir=build) as name:
     (assets / "renkler.json").write_text('{"ad":"ışık"}', encoding="utf-8")
     json_app = bind_example(
         folder, "json-sozluk",
-        ["Dosya.Varlıkları Aç", "Dosya.Varlık Oku", "JSON.Ayrıştır", "JSON.Alan", "JSON.Kapat", "JSON.Üret",
-         "Koleksiyon.Sözlük.Oluştur", "Koleksiyon.Sözlük.Koy", "Koleksiyon.Sözlük.Al",
-         "Koleksiyon.Kapat", "Metin.Büyük Harf"],
+        ["Dosya.varlık aç", "Dosya.varlık oku", "JSON.ayrıştır", "JSON.alan", "JSON.kapat", "JSON.üret",
+         "Koleksiyon.Sözlük.kur", "Koleksiyon.Sözlük.koy", "Koleksiyon.Sözlük.al",
+         "Koleksiyon.kapat", "Metin.büyüt"],
         policies=[("Varlık Yetkisi", "assets")],
     )
     stdout, _ = run([runtime, "run", "--assets", assets, json_app])
@@ -74,12 +74,12 @@ with tempfile.TemporaryDirectory(dir=build) as name:
     print("json-sozluk.app POLICY_REQUEST default deny PASS")
 
     nbl = folder / "ozet.nbl"
-    compile_from(ROOT / "examples" / "ozet.nbl.ns", nbl, ["Kodlama.SHA256"],
-                 ["--module", "ozet", "--export", "Özetle"])
+    compile_from(ROOT / "examples" / "ozet.nbl.ns", nbl, ["Kodlama.özetle"],
+                 ["--module", "ozet", "--export", "özetle"])
     hash_app = bind_example(
         folder, "ozet-kaydet",
-        ["Dosya.Kayıtları Aç", "Dosya.Kaydet", "Dosya.Oku", "Dosya.Kapat", "Kodlama.SHA256"],
-        ["--reference", nbl, "--import", "Özetle", "ozet", "özetle"],
+        ["Dosya.kayıt aç", "Dosya.kaydet", "Dosya.oku", "Dosya.kapat", "Kodlama.özetle"],
+        ["--reference", nbl, "--import", "özetle", "ozet", "özetle"],
         [("Kayıt Yetkisi", "save")],
     )
     stdout, _ = run([runtime, "run", "--save", saves, "--lib", nbl, hash_app])
@@ -90,9 +90,9 @@ with tempfile.TemporaryDirectory(dir=build) as name:
     print(f"ozet-kaydet.app + ozet.nbl PASS {stdout.strip()}")
 
     core = bind_example(
-        folder, "cekirdek", ["Sistem.Sürüm", "Metin.Uzunluk", "Matematik.Karekök",
-                             "Zaman.Bekle", "Kodlama.Hex Kodla", "Konsol.Aç",
-                             "Konsol.Sayı Yazdır", "Konsol.Kapat"],
+        folder, "cekirdek", ["Sistem.sürüm", "Metin.uzunluk", "Matematik.karekök",
+                             "Saat.bekle", "Kodlama.hex kodla", "Konsol.aç",
+                             "Konsol.sayı yaz", "Konsol.kapat"],
         policies=[("Konsol Yetkisi", "konsol")],
     )
     stdout, _ = run([runtime, "run", "--console", core])
@@ -104,17 +104,17 @@ with tempfile.TemporaryDirectory(dir=build) as name:
     for case in ("Metin.", '"abc" >> Metin.', 'Metin\'deki Uzunluk("abc").'):
         source = folder / "invalid.ns"
         source.write_text(case, encoding="utf-8")
-        run([dotnet, compiler, "validate", source, *compile_options(["Metin.Uzunluk"], ())], expected=1)
+        run([dotnet, compiler, "validate", source, "--katı", *compile_options(["Metin.uzunluk"], ())], expected=1)
     print("Nesne and parenthesized-call rejection PASS (3/3)")
     source = folder / "catalog.ns"
     source.write_text("1 tut.\n", encoding="utf-8")
     aliases = [entry["alias"] for entries in modules.values() for entry in entries]
-    run([dotnet, compiler, "validate", source, *compile_options(aliases, ())])
+    run([dotnet, compiler, "validate", source, "--katı", *compile_options(aliases, ())])
     print(f"SDK catalog PASS providers={len(modules)} verbs={len(aliases)}")
 
-    source.write_text("Kayıt Yetkisi >> Dosya'daki Varlıkları Aç.\n", encoding="utf-8")
+    source.write_text("Kayıt Yetkisi >> Dosya'daki varlık aç.\n", encoding="utf-8")
     denied = folder / "wrong-capability.app"
-    compile_from(source, denied, ["Dosya.Varlıkları Aç"],
+    compile_from(source, denied, ["Dosya.varlık aç"],
                  policies=[("Kayıt Yetkisi", "save")])
     _, stderr = run([runtime, "run", "--assets", assets, "--save", saves, denied], expected=1)
     assert "app error 6" in stderr, stderr
@@ -127,15 +127,15 @@ with tempfile.TemporaryDirectory(dir=build) as name:
         embed = dynamic / "api1-embed-test"
         package = folder / "dynamic.app"
         source = folder / "dynamic.ns"
-        source.write_text('"abc" >> Kodlama\'daki SHA256 tut.\n', encoding="utf-8")
-        compile_from(source, package, ["Kodlama.SHA256"])
+        source.write_text('"abc" >> Kodlama\'daki özetle tut.\n', encoding="utf-8")
+        compile_from(source, package, ["Kodlama.özetle"])
         digest = hashlib.sha256(plugin.read_bytes()).hexdigest()
         stdout, _ = run([embed, package, plugin, digest])
         print(stdout.strip())
         _, stderr = run([embed, package, plugin, "0" * 64], expected=1)
         assert "SHA-256" in stderr or "SHA256" in stderr, stderr
         print("NPM2 shared provider digest mismatch PASS")
-        source.write_text("10000 >> Zaman'daki Bekle.\n", encoding="utf-8")
-        compile_from(source, package, ["Zaman.Bekle"])
+        source.write_text("10000 >> Saat'teki bekle.\n", encoding="utf-8")
+        compile_from(source, package, ["Saat.bekle"])
         stdout, _ = run([embed, package])
         print(stdout.strip())

@@ -40,10 +40,10 @@ with tempfile.TemporaryDirectory(dir=build) as tmp:
     save = work / "save"
     save.mkdir()
     crypto = work / "kripto-depo.app"
-    run([dotnet, compiler, "compile", root / "examples/kripto-depo.ns", "-o", crypto,
-         *options(["Sistem.Api Uyumluluğu", "Kripto.Aç", "Kripto.Rastgele Bayt", "Kripto.Şifrele",
-                   "Kripto.Çöz", "Kripto.Sabit Zaman Eşit", "Bayt.Metinden", "Bayt.Metne", "Depo.Aç",
-                   "Depo.Koy", "Depo.Toplu Kaydet", "Depo.Kapat", "Depo.Al", "JSON.Ayrıştır", "JSON.Alan"],
+    run([dotnet, compiler, "compile", root / "examples/kripto-depo.ns", "--katı", "-o", crypto,
+         *options(["Sistem.uyum", "Kripto.aç", "Kripto.rastgele", "Kripto.şifrele",
+                   "Kripto.çöz", "Kripto.eşit", "Bayt.metinden", "Bayt.metne", "Depo.aç",
+                   "Depo.koy", "Depo.kaydet", "Depo.kapat", "Depo.al", "JSON.ayrıştır", "JSON.alan"],
                   [("Rastgele Yetkisi", "kripto"), ("Kayıt Yetkisi", "save")])])
     output, _ = run([runtime, "run", "--save", save, "--random", crypto])
     assert "NopenOS API 2A (API 1 compatible)" in output
@@ -57,11 +57,11 @@ with tempfile.TemporaryDirectory(dir=build) as tmp:
     print(output.strip())
 
     archive = work / "arsiv-desen.app"
-    run([dotnet, compiler, "compile", root / "examples/arsiv-desen.ns", "-o", archive,
-         *options(["Ölçüm.Kronometre Başlat", "Ölçüm.Geçen Mikrosaniye", "Bayt.Metinden", "Bayt.Metne",
-                   "Sıkıştırma.Gzip Sıkıştır", "Sıkıştırma.Gzip Aç", "Sıkıştırma.Zip Oluştur",
-                   "Sıkıştırma.Zip Ekle", "Sıkıştırma.Zip Yaz", "Sıkıştırma.Zip Aç", "Sıkıştırma.Zip Oku",
-                   "Desen.Derle", "Desen.Değiştir"])])
+    run([dotnet, compiler, "compile", root / "examples/arsiv-desen.ns", "--katı", "-o", archive,
+         *options(["Saat.başlat", "Saat.ölçümü al", "Bayt.metinden", "Bayt.metne",
+                   "Sıkıştırma.gzip", "Sıkıştırma.gzip aç", "Sıkıştırma.zip kur",
+                   "Sıkıştırma.zip ekle", "Sıkıştırma.zip yaz", "Sıkıştırma.zip aç", "Sıkıştırma.zip oku",
+                   "Desen.derle", "Desen.değiştir"])])
     output, _ = run([runtime, "run", archive])
     assert "sonuç=geçti" in output and re.search(r"= \d+\n$", output), output
     print("arsiv-desen.app PASS (Gzip, ZIP, NFA, monotonic stopwatch)")
@@ -69,5 +69,5 @@ with tempfile.TemporaryDirectory(dir=build) as tmp:
 
     source = work / "catalog.ns"
     source.write_text("1 tut.\n", encoding="utf-8")
-    run([dotnet, compiler, "validate", source, *options(aliases)])
+    run([dotnet, compiler, "validate", source, "--katı", *options(aliases)])
     print(f"SDK_CATALOG PASS providers={len(catalog['providers'])} verbs={len(aliases)}")

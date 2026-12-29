@@ -1,4 +1,4 @@
-oluştur |Konsol Oturumu|.
+oluştur |Çıkış Oturumu|.
 oluştur |Uçbirim Oturumu|.
 oluştur |Üs Oturumu|.
 oluştur |Oturum Açık|.
@@ -9,68 +9,68 @@ oluştur |Durum|.
 oluştur |Kimlik|.
 oluştur |Çıktı|.
 oluştur |Onay Bileti|.
-Konsol Oturumu'in değeri = [] ise {
-    Konsol Oturumu: Konsol Yetkisi >> Konsol'daki Aç.
-    Uçbirim Oturumu: Uçbirim Yetkisi >> Uçbirim'deki Aç.
-    Üs Oturumu: Üs Yetkisi >> Üs'teki Aç.
+Çıkış Oturumu'in değeri = [] ise {
+    Çıkış Oturumu: Konsol Yetkisi >> Konsol'daki aç.
+    Uçbirim Oturumu: Uçbirim Yetkisi >> Uçbirim'deki aç.
+    Üs Oturumu: Üs Yetkisi >> Üs'teki aç.
     Oturum Açık: 1.
     Onay Bileti: 0.
-    Konsol Oturumu'in değeri, "Üs · En Yüksek Yetki\n" >> Konsol'daki Yazdır.
+    Çıkış Oturumu'in değeri, "Üs · En Yüksek Yetki\n" >> Konsol'daki yaz.
 }
-Olay: Uçbirim Oturumu'in değeri, 4294967295 >> Uçbirim'deki Olay Bekle.
+Olay: Uçbirim Oturumu'in değeri, 4294967295 >> Uçbirim'deki bekle.
 Olay'in değeri = "son" ise { Oturum Açık: 0. }
 Olay'in değeri = "tuş" ise { Olay: "satır". }
     Olay'in değeri = "satır" ise {
-    Satır: Uçbirim Oturumu'in değeri >> Uçbirim'deki Satır Al.
-    Satır: Satır'in değeri >> Metin'deki Kırp.
-    Uzunluk: Satır'in değeri >> Metin'deki Uzunluk.
+    Satır: Uçbirim Oturumu'in değeri >> Uçbirim'deki satır.
+    Satır: Satır'in değeri >> Metin'teki kırp.
+    Uzunluk: Satır'in değeri >> Metin'teki uzunluk.
     Satır'in değeri = "çıkış" ise { Oturum Açık: 0. }
     Satır'in değeri = "ortam durum" ise {
-        Çıktı: Üs Oturumu'in değeri >> Üs'teki Ortam Durumu.
-        Konsol Oturumu'in değeri, Çıktı'in değeri + "\n" >> Konsol'daki Yazdır.
+        Çıktı: Üs Oturumu'in değeri >> Üs'teki ortam.
+        Çıkış Oturumu'in değeri, Çıktı'in değeri + "\n" >> Konsol'daki yaz.
     }
     Satır'in değeri = "süreçler" ise {
-        Çıktı: Üs Oturumu'in değeri >> Üs'teki Süreç Ağacı.
-        Konsol Oturumu'in değeri, Çıktı'in değeri + "\n" >> Konsol'daki Yazdır.
+        Çıktı: Üs Oturumu'in değeri >> Üs'teki süreçler.
+        Çıkış Oturumu'in değeri, Çıktı'in değeri + "\n" >> Konsol'daki yaz.
     }
     Satır'in değeri = "servis durum" ise {
-        Çıktı: Üs Oturumu'in değeri >> Üs'teki Servis Durumu.
-        Konsol Oturumu'in değeri, Çıktı'in değeri + "\n" >> Konsol'daki Yazdır.
+        Çıktı: Üs Oturumu'in değeri >> Üs'teki hizmetler.
+        Çıkış Oturumu'in değeri, Çıktı'in değeri + "\n" >> Konsol'daki yaz.
     }
-    Durum: Satır'in değeri, "dondur " >> Metin'deki Başlar Mı.
+    Durum: Satır'in değeri, "dondur " >> Metin'teki başlar mı.
     Durum'in değeri ise {
-        Çıktı: Satır'in değeri, 7, Uzunluk'in değeri - 7 >> Metin'deki Parçala.
-        Kimlik: Çıktı'in değeri >> Metin'deki Sayıya Çevir.
-        Üs Oturumu'in değeri, Kimlik'in değeri >> Üs'teki Dondur.
+        Çıktı: Satır'in değeri, 7, Uzunluk'in değeri - 7 >> Metin'teki parçala.
+        Kimlik: Çıktı'in değeri >> Metin'teki sayıya çevir.
+        Üs Oturumu'in değeri, Kimlik'in değeri >> Üs'teki dondur.
     }
-    Durum: Satır'in değeri, "uyandır " >> Metin'deki Başlar Mı.
+    Durum: Satır'in değeri, "uyandır " >> Metin'teki başlar mı.
     Durum'in değeri ise {
-        Çıktı: Satır'in değeri, 8, Uzunluk'in değeri - 8 >> Metin'deki Parçala.
-        Kimlik: Çıktı'in değeri >> Metin'deki Sayıya Çevir.
-        Üs Oturumu'in değeri, Kimlik'in değeri >> Üs'teki Uyandır.
+        Çıktı: Satır'in değeri, 8, Uzunluk'in değeri - 8 >> Metin'teki parçala.
+        Kimlik: Çıktı'in değeri >> Metin'teki sayıya çevir.
+        Üs Oturumu'in değeri, Kimlik'in değeri >> Üs'teki uyandır.
     }
     Satır'in değeri = "kritik" ise {
-        Konsol Oturumu'in değeri, "kritik grafik durdur · kritik yeniden başlat · kritik kapat\n" >> Konsol'daki Yazdır.
+        Çıkış Oturumu'in değeri, "kritik grafik durdur · kritik yeniden başlat · kritik kapat\n" >> Konsol'daki yaz.
     }
-    Satır'in değeri = "kritik grafik durdur" ise { Onay Bileti: Üs Oturumu'in değeri, 1 >> Üs'teki Kritik İstek. Onay Bileti'in değeri tut. }
-    Satır'in değeri = "kritik yeniden başlat" ise { Onay Bileti: Üs Oturumu'in değeri, 2 >> Üs'teki Kritik İstek. Onay Bileti'in değeri tut. }
-    Satır'in değeri = "kritik kapat" ise { Onay Bileti: Üs Oturumu'in değeri, 3 >> Üs'teki Kritik İstek. Onay Bileti'in değeri tut. }
-    Durum: Satır'in değeri, "onayla " >> Metin'deki Başlar Mı.
+    Satır'in değeri = "kritik grafik durdur" ise { Onay Bileti: Üs Oturumu'in değeri, 1 >> Üs'teki istek. Onay Bileti'in değeri tut. }
+    Satır'in değeri = "kritik yeniden başlat" ise { Onay Bileti: Üs Oturumu'in değeri, 2 >> Üs'teki istek. Onay Bileti'in değeri tut. }
+    Satır'in değeri = "kritik kapat" ise { Onay Bileti: Üs Oturumu'in değeri, 3 >> Üs'teki istek. Onay Bileti'in değeri tut. }
+    Durum: Satır'in değeri, "onayla " >> Metin'teki başlar mı.
     Durum'in değeri ise {
-        Çıktı: Satır'in değeri, 7, Uzunluk'in değeri - 7 >> Metin'deki Parçala.
-        Kimlik: Çıktı'in değeri >> Metin'deki Sayıya Çevir.
-        Üs Oturumu'in değeri, Kimlik'in değeri >> Üs'teki Onayla.
+        Çıktı: Satır'in değeri, 7, Uzunluk'in değeri - 7 >> Metin'teki parçala.
+        Kimlik: Çıktı'in değeri >> Metin'teki sayıya çevir.
+        Üs Oturumu'in değeri, Kimlik'in değeri >> Üs'teki onayla.
     }
     Satır'in değeri = "iptal" ise {
         (Onay Bileti'in değeri = 0) değil ise {
-            Üs Oturumu'in değeri, Onay Bileti'in değeri >> Üs'teki İptal Et.
+            Üs Oturumu'in değeri, Onay Bileti'in değeri >> Üs'teki iptal.
             Onay Bileti: 0.
         }
     }
 }
 Oturum Açık'in değeri = 1 ise tekrarla.
 Oturum Açık'in değeri = 0 ise {
-    Üs Oturumu'in değeri >> Üs'teki Kapat.
-    Uçbirim Oturumu'in değeri >> Uçbirim'deki Kapat.
-    Konsol Oturumu'in değeri >> Konsol'daki Kapat.
+    Üs Oturumu'in değeri >> Üs'teki kapat.
+    Uçbirim Oturumu'in değeri >> Uçbirim'deki kapat.
+    Çıkış Oturumu'in değeri >> Konsol'daki kapat.
 }

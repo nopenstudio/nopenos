@@ -87,6 +87,7 @@ Linux DRM/KMS, yerel NPI protokolü ve NopenUI Vulkan istemcisiyle çalışan gr
 - [Yerel masaüstü derleme, açılış ve doğrulama](docs/nopenium/preview.md)
 - [Nopenium Yörünge imajı](docs/nopenium/orbit.md)
 - [Beş sütunlu Yörünge, kısmi yenileme ve Üs](docs/nopenium/orbit-004b.md)
+- [NCP2 uyarlanabilir imleç](docs/nopenium/ne-cursor-003.md)
 
 ### Nopdroid & Tarihsel Cihaz Kayıtları
 

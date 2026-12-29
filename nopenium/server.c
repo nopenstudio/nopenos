@@ -490,7 +490,7 @@ int main(int argc, char **argv)
         seat.cursor.reduced = getenv("NOPENIUM_REDUCE_MOTION") != NULL;
         seat.cursor.accessible = getenv("NOPENIUM_LARGE_POINTER") != NULL;
         struct npi_cursor_theme *theme = npi_cursor_theme_open(MAGMA_ROOT "/assets/cursors/nopenium");
-        fprintf(stderr, "nopenium: cursor theme=%s\n", theme ? "NCP1" : "static 16 px");
+        fprintf(stderr, "nopenium: cursor theme=%s\n", theme ? "NCP2" : "static 16 px");
         status = run(&kms, &seat, &session, &health, theme);
         npi_cursor_theme_close(theme);
     } else {

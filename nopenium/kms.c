@@ -84,7 +84,7 @@ static bool find_output(struct npi_kms *kms, const drmModeRes *resources)
                 int rank = (mode.type & DRM_MODE_TYPE_PREFERRED) != 0;
                 if (mode.hdisplay * 9u == mode.vdisplay * 16u)
                     rank += 2;
-                if (mode.hdisplay == 1280 && mode.vdisplay == 720)
+                if (mode.hdisplay == NPI_DEFAULT_W && mode.vdisplay == NPI_DEFAULT_H)
                     rank += 4;
                 if (rank > priority) {
                     priority = rank;
@@ -195,10 +195,17 @@ int npi_kms_cursor(struct npi_kms *kms, const struct npi_cursor_view *view, uint
     } else {
         unsigned next = kms->cursor_front ^ 1;
         struct npi_scanout *buffer = &kms->cursor_buffers[next];
-        memset(buffer->pixels, 0, buffer->bytes);
-        for (uint32_t row = 0; row < view->size; ++row)
-            memcpy((char *)buffer->pixels + (size_t)row * buffer->pitch,
-                   view->pixels + (size_t)row * view->size, view->size * sizeof(uint32_t));
+        /* Reuse the inactive plane buffer, writing only mismatched pixels.
+         * Movement with an unchanged serial never touches either buffer. */
+        for (uint32_t row = 0; row < kms->cursor_height; ++row) {
+            uint32_t *pixels = buffer->pixels + (size_t)row * (buffer->pitch / 4);
+            for (uint32_t col = 0; col < kms->cursor_width; ++col) {
+                uint32_t next_pixel = row < view->size && col < view->size
+                    ? view->pixels[(size_t)row * view->size + col] : 0;
+                if (pixels[col] != next_pixel)
+                    pixels[col] = next_pixel;
+            }
+        }
         struct drm_mode_cursor2 request = {
             .flags = DRM_MODE_CURSOR_BO | DRM_MODE_CURSOR_MOVE, .crtc_id = kms->crtc,
             .x = ox, .y = oy, .width = kms->cursor_width, .height = kms->cursor_height,

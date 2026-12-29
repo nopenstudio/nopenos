@@ -2,7 +2,7 @@ name: NopenOS API CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, feat/ne-ui-006-1080p-icons-cursor]
   pull_request:
 
 permissions:
@@ -22,7 +22,7 @@ jobs:
         with:
           dotnet-version: 10.0.x
       - name: Install OpenSSL and compression development headers
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq libssl-dev libjitterentropy3-dev libzstd-dev zlib1g-dev
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq libssl-dev libjitterentropy3-dev libzstd-dev libpng-dev zlib1g-dev
       - name: Run Nopen language style gate (ns-style-check)
         run: |
           python3 scripts/ns-style-check.py --self-test
@@ -31,6 +31,8 @@ jobs:
         run: make api1-test api1-sanitize api2-test api2-sanitize api35-test api35-sanitize
       - name: Run API 4 isolation and sanitizers
         run: make api4-test api4-sanitize
+      - name: Verify the NCP2 cursor package
+        run: make test-cursor
       - name: Run OTA verification, disk safety and manifest gates
         run: make ota-test ota-sanitize ota-manifest-check
       - name: Compile and run the strict v2 SDK and Kabuk applications

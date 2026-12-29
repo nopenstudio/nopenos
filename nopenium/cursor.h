@@ -4,7 +4,7 @@
 #include "cursor_policy.h"
 #include "nopenos/nopenium.h"
 
-#define NPI_CURSOR_VIEW_MAX 192u
+#define NPI_CURSOR_VIEW_MAX 256u
 
 struct npi_cursor_image {
     const uint8_t *rgba;

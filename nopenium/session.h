@@ -27,7 +27,7 @@ struct npi_session {
     uint32_t width, height, next_id, orbit_frame, shell_dpi;
     struct npi_damage damage;
     int focus, capture;
-    bool dirty, compact, orbit;
+    bool dirty, compact, orbit, cursor_available, cursor_delegated;
 };
 
 void npi_disconnect(struct npi_session *, int index);
@@ -38,5 +38,6 @@ void npi_scroll_input(struct npi_session *, int32_t delta);
 void npi_orbit_presented(struct npi_session *, uint32_t serial);
 void npi_close_app(struct npi_session *);
 void npi_toggle_size(struct npi_session *);
+void npi_paint_region(const struct npi_session *, uint32_t *target, uint32_t stride, struct npi_damage);
 void npi_paint(const struct npi_session *, uint32_t *target, uint32_t stride, uint32_t x, uint32_t y);
 #endif

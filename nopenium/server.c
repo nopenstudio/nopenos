@@ -1,4 +1,5 @@
 #include "kms.h"
+#include "cursor_theme.h"
 #include "nopenos/orbit_admin.h"
 #include "nopenos/sandbox.h"
 #include "nopenos/roots.h"
@@ -32,6 +33,8 @@ struct seat {
     uint32_t x, y;
     int dx, dy;
     unsigned super;
+    bool dragging;
+    struct npi_cursor_policy cursor;
     struct xkb_state *keyboard;
     struct xkb_compose_state *compose;
 };
@@ -197,6 +200,14 @@ static int add_motion(int current, int increment)
 
 static void send_pointer(struct seat *seat, struct npi_session *session, uint32_t action)
 {
+    if (action == NPI_DOWN)
+        seat->dragging = true;
+    else if (action == NPI_UP)
+        seat->dragging = false;
+    if (!seat->dragging && (seat->dx || seat->dy)) {
+        float scale = (session->shell_dpi ? session->shell_dpi : 1000) / 1000.f;
+        npi_cursor_motion(&seat->cursor, npi_cursor_now_ms(), seat->dx / scale, seat->dy / scale);
+    }
     seat->x = move(seat->x, seat->dx, session->width);
     seat->y = move(seat->y, seat->dy, session->height);
     seat->dx = seat->dy = 0;
@@ -237,6 +248,7 @@ static void input(struct seat *seat, struct npi_session *session, unsigned index
             send_pointer(seat, session, NPI_MOVE);
         else if (event.type == EV_SYN && event.code == SYN_DROPPED) {
             seat->dx = seat->dy = 0;
+            seat->dragging = false;
             session->capture = -1;
             if (seat->super) {
                 seat->super = 0;
@@ -290,26 +302,64 @@ static bool spawn_client(struct npi_client *client, int index, const char *binar
     return true;
 }
 
-static int run(struct npi_kms *kms, struct seat *seat, struct npi_session *session, int *health)
+static int run(struct npi_kms *kms, struct seat *seat, struct npi_session *session, int *health,
+               struct npi_cursor_theme *theme)
 {
+    struct npi_cursor_view cursor = {0};
+    npi_cursor_static(&cursor);
+    bool hardware_reported = false, software_reported = false, cost_reported = false;
     uint32_t presented = 0;
     bool partial_reported = false;
     while (!stopped) {
-        const bool painting = session->dirty && !kms->pending;
+        const struct npi_damage full = {0, 0, session->width, session->height};
+        const struct npi_scanout *front = &kms->buffers[kms->front];
+        bool managed = !session->orbit || session->cursor_delegated;
+        unsigned dpi = session->shell_dpi ? session->shell_dpi : 1000;
+        uint64_t now_ms = npi_cursor_now_ms();
+        uint64_t cursor_deadline = managed && theme
+            ? npi_cursor_theme_tick(theme, &seat->cursor, now_ms, dpi, kms->mode.vrefresh) : 0;
+        bool fits_plane = cursor.size <= kms->cursor_width && cursor.size <= kms->cursor_height;
+        bool cursor_in_scanout = front->cursor.width ||
+            (kms->pending && kms->buffers[kms->front ^ 1u].cursor.width);
+        bool clear_overlay = managed && fits_plane && cursor_in_scanout;
+        int hardware = npi_kms_cursor(kms, managed && !clear_overlay ? &cursor : NULL, seat->x, seat->y);
+        bool software = managed && hardware == 0 && !clear_overlay;
+        struct npi_damage mark = software
+            ? npi_cursor_area(&cursor, seat->x, seat->y, session->width, session->height) : (struct npi_damage){0};
+        if (managed && hardware > 0 && !hardware_reported) {
+            fputs("nopenium: cursor backend=DRM cursor plane\n", stderr);
+            hardware_reported = true;
+        }
+        if (software && !software_reported) {
+            fputs("nopenium: cursor backend=compositor damage\n", stderr);
+            software_reported = true;
+        }
+        bool cursor_changed = front->cursor.width != mark.width ||
+            (mark.width && (front->cursor_serial != cursor.serial ||
+                            front->cursor_x != seat->x || front->cursor_y != seat->y));
+        const bool painting = (session->dirty || cursor_changed) && !kms->pending;
         if (painting) {
             struct npi_scanout *buffer = &kms->buffers[kms->front ^ 1u];
-            struct npi_damage damage = session->damage;
-            const struct npi_client *shell = &session->clients[NPI_SHELL];
-            if (session->orbit && shell->pixels && damage.width && damage.height) {
-                struct npi_damage repair = buffer->rendered ? npi_damage_join(damage, kms->last_damage)
-                    : (struct npi_damage){0, 0, session->width, session->height};
-                for (uint32_t row = repair.y; row < repair.y + repair.height; ++row)
-                    memcpy((char *)buffer->pixels + (size_t)row * buffer->pitch + 4u * repair.x,
-                           shell->pixels + (size_t)row * session->width + repair.x, 4u * repair.width);
-            } else {
-                npi_paint(session, buffer->pixels, buffer->pitch / 4, seat->x, seat->y);
-                damage = (struct npi_damage){0, 0, session->width, session->height};
+            struct npi_damage damage = {0};
+            if (session->dirty)
+                damage = session->orbit && session->damage.width ? session->damage : full;
+            if (cursor_changed)
+                damage = npi_damage_join(damage, npi_damage_join(front->cursor, mark));
+            struct npi_damage repair = buffer->rendered
+                ? npi_damage_join(npi_damage_join(damage, kms->last_damage), buffer->cursor) : full;
+            npi_paint_region(session, buffer->pixels, buffer->pitch / 4, repair);
+            if (!session->dirty && !cost_reported && repair.width < session->width) {
+                fprintf(stderr, "nopenium: cursor-only scanout damage=%ux%u repair=%ux%u copy=%u B\n",
+                        damage.width, damage.height, repair.width, repair.height,
+                        repair.width * repair.height * 4u);
+                cost_reported = true;
             }
+            buffer->cursor = mark;
+            buffer->cursor_serial = cursor.serial;
+            buffer->cursor_x = seat->x;
+            buffer->cursor_y = seat->y;
+            if (software)
+                npi_cursor_blend(&cursor, buffer->pixels, buffer->pitch / 4, session->width, session->height, seat->x, seat->y);
             buffer->rendered = true;
             kms->last_damage = damage;
             session->damage = (struct npi_damage){0};
@@ -326,12 +376,16 @@ static int run(struct npi_kms *kms, struct seat *seat, struct npi_session *sessi
             session->orbit_frame = 0;
             session->dirty = false;
         }
-        struct pollfd fds[1 + NPI_CLIENTS + INPUT_MAX] = {
+        struct pollfd fds[2 + NPI_CLIENTS + INPUT_MAX] = {
             {kms->fd, POLLIN, 0}, {session->clients[0].socket, POLLIN, 0}, {session->clients[1].socket, POLLIN, 0}
         };
         for (unsigned i = 0; i < seat->count; ++i)
             fds[1 + NPI_CLIENTS + i] = (struct pollfd){seat->fds[i], POLLIN, 0};
-        int ready = poll(fds, 1 + NPI_CLIENTS + seat->count, kms->pending ? 2000 : -1);
+        unsigned cursor_index = 1 + NPI_CLIENTS + seat->count;
+        fds[cursor_index] = (struct pollfd){npi_cursor_theme_fd(theme), POLLIN, 0};
+        int timeout = kms->pending ? 2000 : cursor_deadline
+            ? (cursor_deadline > now_ms ? (int)(cursor_deadline - now_ms) : 0) : -1;
+        int ready = poll(fds, cursor_index + 1, timeout);
         if (ready == 0 && kms->pending) {
             fputs("nopenium: DRM page flip timeout\n", stderr);
             return 1;
@@ -367,6 +421,8 @@ static int run(struct npi_kms *kms, struct seat *seat, struct npi_session *sessi
                 if (session->clients[i].socket < 0)
                     fprintf(stderr, "nopenium: client %d disconnected, resources reclaimed\n", i);
             }
+        if (fds[cursor_index].revents & POLLIN)
+            npi_cursor_theme_receive(theme, &cursor);
         while (waitpid(-1, NULL, WNOHANG) > 0) { }
         if (session->clients[NPI_SHELL].socket < 0)
             return 1;
@@ -396,14 +452,14 @@ int main(int argc, char **argv)
     struct npi_kms kms = {.fd = -1};
     struct seat seat = {.x = 20, .y = 20};
     struct npi_session session = {.clients = {{.socket = -1}, {.socket = -1}},
-                                  .focus = -1, .capture = -1, .dirty = true};
+                                  .focus = -1, .capture = -1, .dirty = true, .cursor_available = true};
     struct sigaction action = {.sa_handler = stop};
     sigemptyset(&action.sa_mask);
     sigaction(SIGTERM, &action, NULL);
     const char *layout = argc >= 2 && strcmp(argv[1], "tr") == 0 ? "tr" : "us";
     session.orbit = argc == 3 && !strcmp(argv[2], "orbit");
     const char *dpi = getenv("NOPENIUM_SCALE");
-    if (session.orbit && dpi)
+    if (dpi)
         session.shell_dpi = !strcmp(dpi, "1.25") ? 1250 : !strcmp(dpi, "1.50") ? 1500 : 1000;
     const char *shell = session.orbit ? MAGMA_ROOT "/nopenium-orbit" : CLIENT_PATH;
     int status = 1, health = -1;
@@ -423,8 +479,20 @@ int main(int argc, char **argv)
         start_seat(&session,shell) && drop_uid(2199)) {
         session.width = kms.mode.hdisplay;
         session.height = kms.mode.vdisplay;
+        if (session.orbit) {
+            seat.x = session.width / 2;
+            seat.y = session.height / 2;
+        }
         fprintf(stderr, "nopenium: broker uid=%u, protocol=%u\n", (unsigned)geteuid(), NPI_VERSION);
-        status = run(&kms, &seat, &session, &health);
+        if (getenv("NOPENIUM_CURSOR_SOFTWARE"))
+            kms.cursor_width = kms.cursor_height = 0;
+        npi_cursor_policy_init(&seat.cursor, npi_cursor_now_ms());
+        seat.cursor.reduced = getenv("NOPENIUM_REDUCE_MOTION") != NULL;
+        seat.cursor.accessible = getenv("NOPENIUM_LARGE_POINTER") != NULL;
+        struct npi_cursor_theme *theme = npi_cursor_theme_open(MAGMA_ROOT "/assets/cursors/nopenium");
+        fprintf(stderr, "nopenium: cursor theme=%s\n", theme ? "NCP1" : "static 16 px");
+        status = run(&kms, &seat, &session, &health, theme);
+        npi_cursor_theme_close(theme);
     } else {
         fputs("nopenium: graphical session could not start\n", stderr);
     }

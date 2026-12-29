@@ -77,8 +77,11 @@ static void configure(struct npi_session *session, int index)
         return;
     }
     struct npi_message config = {.op = NPI_CONFIGURE, .a = client->width, .b = client->height, .c = client->dpi};
-    if (session->orbit && index == NPI_SHELL)
+    if (session->orbit && index == NPI_SHELL) {
         memcpy(config.text, "damage-v1", sizeof("damage-v1"));
+        if (session->cursor_available)
+            memcpy(config.text + sizeof("damage-v1"), NPI_CURSOR_FEATURE, sizeof(NPI_CURSOR_FEATURE));
+    }
     send_event(session, index, config);
     session->dirty = true;
 }
@@ -174,6 +177,12 @@ void npi_client_message(struct npi_session *session, int index)
             configure(session, index);
             focus(session, index);
         }
+        break;
+    case NPI_CURSOR_DELEGATE:
+        valid = session->orbit && index == NPI_SHELL && session->cursor_available && client->id &&
+                message.id == client->id && message.serial == client->serial;
+        if (valid)
+            session->cursor_delegated = true;
         break;
     case NPI_FRAME:
     case NPI_FRAME_DAMAGE: {
@@ -271,7 +280,7 @@ void npi_pointer(struct npi_session *session, uint32_t x, uint32_t y, uint32_t a
     bool in_app = app->id && x >= app->x && x < app->x + app->width &&
                   y >= app->y && y < app->y + app->height;
     int index = in_app ? NPI_APP : NPI_SHELL;
-    if (!session->orbit)
+    if (!session->orbit && !session->cursor_available)
         session->dirty = true;
     if (action == NPI_DOWN) {
         focus(session, index);
@@ -295,23 +304,42 @@ static void box(uint32_t *target, uint32_t stride, uint32_t x, uint32_t y,
             target[(size_t)row * stride + col] = color;
 }
 
-void npi_paint(const struct npi_session *session, uint32_t *target, uint32_t stride, uint32_t x, uint32_t y)
+void npi_paint_region(const struct npi_session *session, uint32_t *target, uint32_t stride,
+                      struct npi_damage region)
 {
+    if (region.x >= session->width || region.y >= session->height || !region.width || !region.height)
+        return;
+    if (region.width > session->width - region.x)
+        region.width = session->width - region.x;
+    if (region.height > session->height - region.y)
+        region.height = session->height - region.y;
     const struct npi_client *shell = &session->clients[NPI_SHELL], *app = &session->clients[NPI_APP];
     if (!shell->pixels)
-        box(target, stride, 0, 0, session->width, session->height, 0x101826);
+        box(target, stride, region.x, region.y, region.width, region.height, 0x101826);
     else
-        for (uint32_t row = 0; row < shell->height; ++row)
-            memcpy(target + (size_t)row * stride, shell->pixels + (size_t)row * shell->width, shell->width * 4u);
-    if (app->id) {
-        uint32_t left = app->x, top = app->y, width = app->width;
-        if (!app->pixels)
-            box(target, stride, left, top, width, app->height, 0x101826);
-        else
-            for (uint32_t row = 0; row < app->height; ++row)
-                memcpy(target + (size_t)(top + row) * stride + left,
-                       app->pixels + (size_t)row * width, width * 4u);
-    }
+        for (uint32_t row = region.y; row < region.y + region.height; ++row)
+            memcpy(target + (size_t)row * stride + region.x,
+                   shell->pixels + (size_t)row * shell->width + region.x, region.width * 4u);
+    if (!app->id)
+        return;
+    uint32_t x0 = app->x > region.x ? app->x : region.x, y0 = app->y > region.y ? app->y : region.y;
+    uint32_t x1 = app->x + app->width < region.x + region.width ?
+                  app->x + app->width : region.x + region.width;
+    uint32_t y1 = app->y + app->height < region.y + region.height ?
+                  app->y + app->height : region.y + region.height;
+    if (x0 >= x1 || y0 >= y1)
+        return;
+    if (!app->pixels)
+        box(target, stride, x0, y0, x1 - x0, y1 - y0, 0x101826);
+    else
+        for (uint32_t row = y0; row < y1; ++row)
+            memcpy(target + (size_t)row * stride + x0,
+                   app->pixels + (size_t)(row - app->y) * app->width + x0 - app->x, (x1 - x0) * 4u);
+}
+
+void npi_paint(const struct npi_session *session, uint32_t *target, uint32_t stride, uint32_t x, uint32_t y)
+{
+    npi_paint_region(session, target, stride, (struct npi_damage){0, 0, session->width, session->height});
     if (session->orbit)
         return;
     uint32_t size = session->height - y < 14 ? session->height - y : 14;

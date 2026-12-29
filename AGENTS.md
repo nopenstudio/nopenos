@@ -7,7 +7,7 @@
 5. Türden sonra `oluştur` yazın. `Fiil` bir türdür. `Fiil oluştur |topla|: Tam A, Tam B { (A + B) tut. }` örneğinde çizgiler isteğe bağlıdır.
 6. Çağrıları `30, 12 >> topla.` veya `30, 12 ile topla.` biçiminde yazın. Parantezler ifadeleri gruplar. Bir nesne tek şablondan miras alır ve blokta oluşturulan nesneler otomatik olarak üst nesneye eklenir.
 
-`"Merhaba" >> bas.` satır sonu eklemeden yazar. Standart konsol fiili `"Merhaba" >> yaz.` satır sonu ekler. Kütüphane kapsamını `Kitap'ı kat.` ile açın. `--export` ile dışa aktarılan fiiller dış yerel değişkenleri yakalayamaz.
+`"Merhaba" >> bas.` satır sonu eklemeden yazar. Standart konsol fiili `"Merhaba" >> yaz.` satır sonu ekler. Kütüphane kapsamını `kat "kitap".` veya `Kitap'ı kat.` ile açın. Tırnaklı bildirim dosya kapsamında yazılır. `--export` ile dışa aktarılan fiiller dış yerel değişkenleri yakalayamaz.
 
 Geliştirme ve CI derlemelerinde `--katı` kullanın veya `nopen.project.json` dosyasına `"strict": true` ekleyin. Dil tanıları varsayılan modda sadece uyarı olarak bildirilen ad kusurlarını katı modda hata olarak sunar.
 

@@ -62,6 +62,7 @@ make api4 api4-test api4-sanitize api4-e2e
 ```
 
 Varsayılan NopenScript yolu `../NopenScript` olup `NOPEN_SCRIPT_DIR=/yol/NopenScript` ile değiştirilebilir.
+API 1–4 ve KABUK geçişi NopenScript `4f4545c9e21d5c29c31b86c5668bd8926a364039` ile doğrulanır. [NopenScript PR #52](https://github.com/nopenstudio/NopenScript/pull/52)
 
 ## QEMU Açılış ve Cihaz Kayıtları
 

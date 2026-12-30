@@ -189,7 +189,7 @@ nopenium: nopenium-client $(BUILD_DIR)/nopenium-server
 $(BUILD_DIR)/npi-protocol.o: nopenium/protocol.c include/nopenos/nopenium.h | $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) -D_GNU_SOURCE -Iinclude $(WARNINGS) $(CFLAGS) -c $< -o "$@"
 
-$(BUILD_DIR)/libnopenium.a: $(BUILD_DIR)/magma-orbit.o $(ADMIN_OBJECTS)
+$(BUILD_DIR)/libnopenium.a: $(BUILD_DIR)/magma-orbit.o $(BUILD_DIR)/magma-ota-ipc.o $(ADMIN_OBJECTS)
 	$(AR) rcs "$@" $^
 
 CURSOR_SOURCES = nopenium/cursor.c nopenium/cursor_policy.c nopenium/cursor_theme.c nopenium/ncp.c
@@ -216,7 +216,10 @@ nopenium-image: all
 $(BUILD_DIR)/magma-orbit.o: magma/orbit.c include/nopenos/orbit.h | $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) -D_GNU_SOURCE -Iinclude $(WARNINGS) $(CFLAGS) -c $< -o "$@"
 
-$(BUILD_DIR)/orbit-admin.o: magma/orbit_admin.c include/nopenos/orbit_admin.h include/nopenos/roots.h include/nopenos/sandbox.h include/nopenos/nopenium.h | $(BUILD_DIR)
+$(BUILD_DIR)/magma-ota-ipc.o: magma/ota_ipc.c include/nopenos/ota_ipc.h | $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) -D_GNU_SOURCE -Iinclude $(WARNINGS) $(CFLAGS) -c $< -o "$@"
+
+$(BUILD_DIR)/orbit-admin.o: magma/orbit_admin.c include/nopenos/orbit_admin.h include/nopenos/ota_ipc.h include/nopenos/roots.h include/nopenos/sandbox.h include/nopenos/nopenium.h | $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) -Iinclude $(WARNINGS) $(CFLAGS) -c $< -o "$@"
 
 
@@ -255,11 +258,15 @@ api4-e2e: api4
 
 OTA_DIR = system/ota
 OTA_SOURCES = $(OTA_DIR)/manifest.c $(OTA_DIR)/download.c $(OTA_DIR)/stage.c $(OTA_DIR)/boot.c
+OTA_IPC_SOURCES = $(OTA_DIR)/server.c magma/ota_ipc.c
+OTA_IPC_HEADERS = $(OTA_DIR)/server.h include/nopenos/ota_ipc.h
 OTA_NET_SOURCES = $(filter-out $(BCL35_DIR)/tests/net_test.c,$(API35_TEST_SOURCES))
 OTA_TEST_DEPS = $(OTA_DIR)/ota.h $(OTA_DIR)/boot.h $(BCL_HEADERS) $(BCL2_HEADERS) $(BCL35_HEADERS) Makefile
 OTA_LIBS = $(NET_LIBS) -lm -pthread -ldl
 OTA_STATIC_LIBS ?= $(shell $(PKG_CONFIG) --static --libs openssl) -lm -pthread -ldl
+OTA_LINK ?= -static
 OTA_TEST = $(BUILD_DIR)/ota-test
+OTA_IPC_TEST = $(BUILD_DIR)/ota-ipc-test
 
 .PHONY: ota-test ota-sanitize
 $(OTA_TEST): $(OTA_DIR)/tests/ota.c $(OTA_SOURCES) $(OTA_NET_SOURCES) $(OTA_TEST_DEPS) | $(BUILD_DIR)
@@ -271,13 +278,25 @@ $(OTA_TEST)-sanitize: $(OTA_DIR)/tests/ota.c $(OTA_SOURCES) $(OTA_NET_SOURCES) $
 		-O1 -g -fno-omit-frame-pointer -fno-pie -no-pie -fsanitize=address,undefined \
 		$< $(OTA_SOURCES) $(OTA_NET_SOURCES) $(OTA_LIBS) $(LDFLAGS) -o "$@"
 
-ota-test: $(OTA_TEST) $(BUILD_DIR)/ota-disk-test
+$(OTA_IPC_TEST): $(OTA_DIR)/tests/ipc.c $(OTA_SOURCES) $(OTA_IPC_SOURCES) $(OTA_NET_SOURCES) $(OTA_TEST_DEPS) $(OTA_IPC_HEADERS) | $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) $(WARNINGS) -DNOPEN_OTA_TEST -UNDEBUG $(API35_TEST_INCLUDES) -Iinclude -I$(OTA_DIR) \
+		$(CFLAGS) $< $(OTA_SOURCES) $(OTA_IPC_SOURCES) $(OTA_NET_SOURCES) $(OTA_LIBS) $(LDFLAGS) -o "$@"
+
+$(OTA_IPC_TEST)-sanitize: $(OTA_DIR)/tests/ipc.c $(OTA_SOURCES) $(OTA_IPC_SOURCES) $(OTA_NET_SOURCES) $(OTA_TEST_DEPS) $(OTA_IPC_HEADERS) | $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) $(WARNINGS) -DNOPEN_OTA_TEST -UNDEBUG $(API35_TEST_INCLUDES) -Iinclude -I$(OTA_DIR) \
+		-O1 -g -fno-omit-frame-pointer -fno-pie -no-pie -fsanitize=address,undefined \
+		$< $(OTA_SOURCES) $(OTA_IPC_SOURCES) $(OTA_NET_SOURCES) $(OTA_LIBS) $(LDFLAGS) -o "$@"
+
+ota-test: $(OTA_TEST) $(OTA_IPC_TEST) $(BUILD_DIR)/ota-disk-test
 	$(PYTHON) $(OTA_DIR)/tests/https.py "$(OTA_TEST)"
+	$(PYTHON) $(OTA_DIR)/tests/ipc.py "$(OTA_IPC_TEST)"
 	$(PYTHON) $(OTA_DIR)/tests/disk.py "$(BUILD_DIR)/ota-disk-test"
 
-ota-sanitize: $(OTA_TEST)-sanitize $(BUILD_DIR)/ota-disk-test-sanitize
+ota-sanitize: $(OTA_TEST)-sanitize $(OTA_IPC_TEST)-sanitize $(BUILD_DIR)/ota-disk-test-sanitize
 	ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1 \
 		$(PYTHON) $(OTA_DIR)/tests/https.py "$(OTA_TEST)-sanitize"
+	ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1 \
+		$(PYTHON) $(OTA_DIR)/tests/ipc.py "$(OTA_IPC_TEST)-sanitize"
 	ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1 \
 		$(PYTHON) $(OTA_DIR)/tests/disk.py "$(BUILD_DIR)/ota-disk-test-sanitize"
 
@@ -298,9 +317,9 @@ $(BUILD_DIR)/nopen-install: $(OTA_DIR)/install.c $(OTA_DIR)/disk_guard.c $(OTA_D
 .PHONY: ota
 ota: $(BUILD_DIR)/nopen-ota ota-installer
 
-$(BUILD_DIR)/nopen-ota: $(OTA_DIR)/manager.c $(ROOTS) $(OTA_DIR)/dhcp.c $(OTA_DIR)/dhcp.h $(OTA_SOURCES) $(OTA_NET_SOURCES) $(OTA_TEST_DEPS) $(OTA_DIR)/boot.h | $(BUILD_DIR)
+$(BUILD_DIR)/nopen-ota: $(OTA_DIR)/manager.c $(ROOTS) $(OTA_DIR)/dhcp.c $(OTA_DIR)/dhcp.h $(OTA_SOURCES) $(OTA_IPC_SOURCES) $(OTA_IPC_HEADERS) $(OTA_NET_SOURCES) $(OTA_TEST_DEPS) $(OTA_DIR)/boot.h | $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) $(WARNINGS) $(API35_TEST_INCLUDES) -Iinclude -I$(OTA_DIR) $(CFLAGS) \
-		$< magma/roots.c $(OTA_DIR)/dhcp.c $(OTA_SOURCES) $(OTA_NET_SOURCES) $(OTA_STATIC_LIBS) -static $(LDFLAGS) -o "$@"
+		$< magma/roots.c $(OTA_DIR)/dhcp.c $(OTA_SOURCES) $(OTA_IPC_SOURCES) $(OTA_NET_SOURCES) $(OTA_STATIC_LIBS) $(OTA_LINK) $(LDFLAGS) -o "$@"
 
 .PHONY: ota-manifest-check
 ota-manifest-check: api4-sdk

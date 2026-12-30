@@ -49,6 +49,9 @@ npa_status ota_download(nopen_api_ctx_t *ctx, ota_feed feed, EVP_PKEY *trusted_k
 npa_status ota_stage(nopen_api_ctx_t *ctx, EVP_PKEY *trusted_key,
                      const ota_manifest *manifest, int verified_fd, int active_fd,
                      int passive_fd);
+npa_status ota_stage_progress(nopen_api_ctx_t *ctx, EVP_PKEY *trusted_key,
+                              const ota_manifest *manifest, int verified_fd, int active_fd,
+                              int passive_fd, ota_progress progress, void *user);
 npa_status ota_verify_image(nopen_api_ctx_t *ctx, int fd, const ota_manifest *manifest);
 
 #endif

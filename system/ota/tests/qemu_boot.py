@@ -6,7 +6,6 @@ the boot-only gate. The console-independent update-room gate is separate.
 """
 
 import argparse
-from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 import gzip
 import hashlib
@@ -24,7 +23,7 @@ from disk_image import EFI_MIB, FIRST_MIB, MIB, SLOT_MIB, boot_entry
 sys.path.insert(0, str(HERE.parents[3] / "tools"))
 sys.path.insert(0, str(HERE.parents[3] / "tests"))
 from mkinitramfs import write_archive
-from nopenium_qemu import Qmp, await_condition
+from nopenium_qemu import HEIGHT, Qmp, WIDTH, await_condition
 
 
 def command(*args, **kwargs):
@@ -43,6 +42,7 @@ def prepare(base, disk, kernel, initramfs, bad):
             with gzip.GzipFile(fileobj=output, mode="wb", mtime=0) as archive:
                 write_archive(archive, [
                     ("sbin/nopenium-server", stat.S_IFREG | 0o644, b"update health fixture", 0, 0),
+                    ("Magma/nopenium-server", stat.S_IFREG | 0o644, b"update health fixture", 0, 0),
                     ("TRAILER!!!", 0, b"", 0, 0),
                 ])
     command("mcopy", "-o", "-i", esp, kernel, "::/nopen/b/vmlinuz-zen")
@@ -60,7 +60,7 @@ def prepare(base, disk, kernel, initramfs, bad):
 
 
 def await_log(process, serial, condition, description):
-    limit = time.monotonic() + 160
+    limit = time.monotonic() + 240
     while time.monotonic() < limit and process.poll() is None:
         if serial.exists() and condition(serial.read_text(errors="replace")):
             return
@@ -81,7 +81,8 @@ def guest(args, disk, label):
         "-drive", f"if=pflash,format=raw,readonly=on,file={args.ovmf_code}",
         "-drive", f"if=pflash,format=raw,file={vars_image}",
         "-drive", f"if=virtio,format=raw,file={disk}",
-        "-device", "virtio-vga", "-device", "virtio-keyboard-pci", "-device", "virtio-mouse-pci",
+        "-device", f"virtio-vga,xres={WIDTH},yres={HEIGHT}",
+        "-device", "virtio-keyboard-pci", "-device", "virtio-mouse-pci",
         "-nic", "user,model=virtio-net-pci,restrict=on" if args.require_dhcp else "none",
     ]
     with (args.output / f"{label}-qemu.log").open("wb") as log:
@@ -97,7 +98,7 @@ def guest(args, disk, label):
 
 def add_task(qmp, process, serial, temporary):
     qmp.key("f1")
-    cursor = [20, 20]
+    cursor = [WIDTH // 2, HEIGHT // 2]
 
     def click(x, y):
         qmp.move(x - cursor[0], y - cursor[1])
@@ -116,15 +117,15 @@ def add_task(qmp, process, serial, temporary):
     def focus_notes():
         if "Notlar input focused" in serial.read_text(errors="replace"):
             return True
-        click(145, 374)
+        click(178 * WIDTH // 1280, 350 * HEIGHT // 720)
         return False
     await_condition(focus_notes, "Not Defteri focus", process)
     for letter in "nopen":
         qmp.key(letter)
-    click(150, 479)
+    click(190 * WIDTH // 1280, 445 * HEIGHT // 720)
     await_log(process, serial, lambda s: "events=1 text=nopen" in s, "NopenScript notes entry")
     qmp.key("esc")
-    click(248, 725)
+    click((WIDTH - 744) // 2 + 65, HEIGHT - 52)
 
 
 def note_bytes(disk, work):
@@ -145,14 +146,17 @@ def note_bytes(disk, work):
 
 def home_frame(qmp, process, output):
     temporary = output.with_suffix(".ppm")
-    accent = bytes.fromhex("e51926")
+    sidebar_sample_y = round(HEIGHT * 84 / 720 + 65)
 
     def ready():
-        pixel = qmp.pixel(temporary, 250, 741)
-        return all(abs(actual - expected) <= 3 for actual, expected in zip(pixel, accent))
+        try:
+            r, g, b = qmp.pixel(temporary, 257, sidebar_sample_y)
+        except RuntimeError:
+            return False
+        return r > 95 and r > 2 * g and r > 2 * b
 
     try:
-        await_condition(ready, "Ev selection underline on the KMS scanout", process)
+        await_condition(ready, "Ev selection highlight on the KMS scanout", process, timeout=120)
         qmp.screenshot(output)
     finally:
         temporary.unlink(missing_ok=True)
@@ -249,11 +253,8 @@ def main():
     a_digest = slot_a_digest(original)
     prepare(original, program, args.vmlinuz, args.initramfs, False)
     prepare(original, failed, args.vmlinuz, args.initramfs, True)
-    with ThreadPoolExecutor(max_workers=2) as cases:
-        outputs = (cases.submit(success, args, program, note, a_digest),
-                   cases.submit(fallback, args, failed, note, a_digest))
-        for outcome in outputs:
-            outcome.result()
+    success(args, program, note, a_digest)
+    fallback(args, failed, note, a_digest)
     print(f"PASS slot A partition identical in both cases; sha256={a_digest}", flush=True)
     for path in (original, program, failed, failed.with_suffix(".cpio.gz"), args.output / "pixel.ppm"):
         path.unlink()

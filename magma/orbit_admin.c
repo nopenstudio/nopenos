@@ -2,6 +2,7 @@
 #define _GNU_SOURCE
 #endif
 #include "nopenos/orbit_admin.h"
+#include "nopenos/ota_ipc.h"
 #include "nopenos/roots.h"
 #include "nopenos/sandbox.h"
 #include "nopenos/nopenium.h"
@@ -691,6 +692,74 @@ static void serve(int fd,pid_t client,pid_t graphics,int lifetime)
         }
 }
 
+static void close_except_two(int a, int b)
+{
+    unsigned first = a < b ? (unsigned)a : (unsigned)b;
+    unsigned last = a < b ? (unsigned)b : (unsigned)a;
+    int closed = 0;
+#ifdef SYS_close_range
+    long low = first <= 3 ? 0 : syscall(SYS_close_range, 3u, first - 1, 0u);
+    long middle = last <= first + 1 ? 0 : syscall(SYS_close_range, first + 1, last - 1, 0u);
+    long high = syscall(SYS_close_range, last + 1, UINT_MAX, 0u);
+    closed = !low && !middle && !high;
+#endif
+    if (!closed) {
+        long max = sysconf(_SC_OPEN_MAX);
+        for (int i = 3; i < max; ++i)
+            if (i != a && i != b)
+                close(i);
+    }
+}
+
+static void start_ota_broker(pid_t graphics_client, pid_t broker)
+{
+    if (access("/sbin/nopen-ota", X_OK) != 0)
+        return;
+#ifdef SYS_pidfd_open
+    int lifetime = (int)syscall(SYS_pidfd_open, graphics_client, 0);
+#else
+    int lifetime = -1;
+#endif
+    if (lifetime < 0)
+        return;
+    int fd = socket(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0);
+    if (fd < 0) {
+        close(lifetime);
+        return;
+    }
+    struct sockaddr_un ota_addr = {.sun_family = AF_UNIX};
+    snprintf(ota_addr.sun_path, sizeof(ota_addr.sun_path), "%s", MAGMA_OTA_SOCKET);
+    unlink(MAGMA_OTA_SOCKET);
+    mode_t mask = umask(0177);
+    int result = bind(fd, (const struct sockaddr *)&ota_addr, sizeof(ota_addr));
+    umask(mask);
+    if (result < 0 || chown(MAGMA_OTA_SOCKET, 0, SHELL_UID) < 0 ||
+        chmod(MAGMA_OTA_SOCKET, 0660) < 0 || listen(fd, 4) < 0) {
+        close(fd);
+        close(lifetime);
+        unlink(MAGMA_OTA_SOCKET);
+        return;
+    }
+    pid_t child = fork();
+    if (child == 0) {
+        if (prctl(PR_SET_PDEATHSIG, SIGKILL) < 0 || getppid() != broker)
+            _exit(1);
+        close_except_two(fd, lifetime);
+        if (fcntl(fd, F_SETFD, 0) < 0 || fcntl(lifetime, F_SETFD, 0) < 0)
+            _exit(1);
+        char sock_arg[24], life_arg[24], pid_arg[24];
+        snprintf(sock_arg, sizeof(sock_arg), "%d", fd);
+        snprintf(life_arg, sizeof(life_arg), "%d", lifetime);
+        snprintf(pid_arg, sizeof(pid_arg), "%ld", (long)graphics_client);
+        execl("/sbin/nopen-ota", "nopen-ota", "serve", sock_arg, life_arg, pid_arg, (char *)NULL);
+        _exit(126);
+    }
+    close(fd);
+    close(lifetime);
+    if (child < 0)
+        unlink(MAGMA_OTA_SOCKET);
+}
+
 int orbit_admin_start(pid_t graphics_client)
 {
     if (!boot_supervisor() || graphics_client<=1 || private_notes_dir()<0)
@@ -723,21 +792,7 @@ int orbit_admin_start(pid_t graphics_client)
         if (prctl(PR_SET_PDEATHSIG,SIGKILL)<0 || getppid()!=broker)
             _exit(1);
         /* Keep the lifetime reference and the listener. Neither evdev nor KMS are inherited. */
-        unsigned first = fd < lifetime ? (unsigned)fd : (unsigned)lifetime;
-        unsigned last = fd < lifetime ? (unsigned)lifetime : (unsigned)fd;
-        int closed = 0;
-#ifdef SYS_close_range
-        long low = first <= 3 ? 0 : syscall(SYS_close_range, 3u, first - 1, 0u);
-        long middle = last <= first + 1 ? 0 : syscall(SYS_close_range, first + 1, last - 1, 0u);
-        long high = syscall(SYS_close_range, last + 1, UINT_MAX, 0u);
-        closed = !low && !middle && !high;
-#endif
-        if (!closed) {
-            long max = sysconf(_SC_OPEN_MAX);
-            for (int i = 3; i < max; ++i)
-                if (i != fd && i != lifetime)
-                    close(i);
-        }
+        close_except_two(fd, lifetime);
         serve(fd, graphics_client, broker, lifetime);
         _exit(0);
     }
@@ -747,5 +802,6 @@ int orbit_admin_start(pid_t graphics_client)
         unlink(ADMIN_SOCKET);
         return -1;
     }
+    start_ota_broker(graphics_client, broker);
     return 0;
 }

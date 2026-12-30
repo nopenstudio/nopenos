@@ -10,7 +10,7 @@
 #include <unistd.h>
 
 static npa_status transfer(nopen_api_ctx_t *ctx, int source, int destination, uint64_t bytes,
-                            EVP_MD_CTX *digest)
+                            EVP_MD_CTX *digest, ota_progress progress, void *user)
 {
     uint8_t buffer[64u * 1024u];
     uint64_t offset = 0;
@@ -40,6 +40,8 @@ static npa_status transfer(nopen_api_ctx_t *ctx, int source, int destination, ui
             }
         }
         offset += (uint64_t)read;
+        if (progress)
+            progress(user, offset, bytes);
     }
     return NPA_OK;
 }
@@ -58,7 +60,7 @@ npa_status ota_verify_image(nopen_api_ctx_t *ctx, int fd, const ota_manifest *ma
         return NPA_NOMEM;
     npa_status status = EVP_DigestInit_ex(hash, EVP_sha256(), NULL) == 1 ? NPA_OK : NPA_IO;
     if (status == NPA_OK)
-        status = transfer(ctx, fd, -1, manifest->size, hash);
+        status = transfer(ctx, fd, -1, manifest->size, hash, NULL, NULL);
     if (status == NPA_OK) {
         uint8_t actual[32];
         unsigned count = 0;
@@ -71,8 +73,9 @@ npa_status ota_verify_image(nopen_api_ctx_t *ctx, int fd, const ota_manifest *ma
     return status;
 }
 
-npa_status ota_stage(nopen_api_ctx_t *ctx, EVP_PKEY *trusted_key,
-                     const ota_manifest *manifest, int verified_fd, int active_fd, int passive_fd)
+npa_status ota_stage_progress(nopen_api_ctx_t *ctx, EVP_PKEY *trusted_key,
+                              const ota_manifest *manifest, int verified_fd, int active_fd,
+                              int passive_fd, ota_progress progress, void *user)
 {
     npa_status status = ota_manifest_verify(manifest, trusted_key);
     if (status == NPA_OK)
@@ -104,10 +107,16 @@ npa_status ota_stage(nopen_api_ctx_t *ctx, EVP_PKEY *trusted_key,
     }
     if ((fcntl(active_fd, F_GETFL) & O_ACCMODE) != O_RDONLY)
         return NPA_DENIED;
-    status = transfer(ctx, verified_fd, passive_fd, manifest->size, NULL);
+    status = transfer(ctx, verified_fd, passive_fd, manifest->size, NULL, progress, user);
     if (status == NPA_OK && fsync(passive_fd) < 0)
         status = NPA_IO;
     if (status == NPA_OK)
         status = ota_verify_image(ctx, passive_fd, manifest);
     return status;
+}
+
+npa_status ota_stage(nopen_api_ctx_t *ctx, EVP_PKEY *trusted_key,
+                     const ota_manifest *manifest, int verified_fd, int active_fd, int passive_fd)
+{
+    return ota_stage_progress(ctx, trusted_key, manifest, verified_fd, active_fd, passive_fd, NULL, NULL);
 }

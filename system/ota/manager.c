@@ -1,6 +1,7 @@
 #define _GNU_SOURCE
 #include "boot.h"
 #include "dhcp.h"
+#include "server.h"
 #include "nopenos/roots.h"
 
 #include <dirent.h>
@@ -303,10 +304,104 @@ static npa_status request_update(ota_system *state, ota_feed feed, bool stage)
     return status;
 }
 
+static void trigger_reboot(void *user)
+{
+    (void)user;
+    (void)kill(1, SIGUSR1);
+}
+
+#ifdef NOPEN_OTA_TEST
+static void load_test_feed(ota_server_config *cfg, char ca_buf[256])
+{
+    int fd = open("/etc/nopenos/ota-test-feed.conf", O_RDONLY | O_NOFOLLOW | O_CLOEXEC);
+    if (fd < 0)
+        return;
+    struct stat info;
+    if (fstat(fd, &info) < 0 || !S_ISREG(info.st_mode) || info.st_uid != 0 || (info.st_mode & 0022)) {
+        close(fd);
+        return;
+    }
+    FILE *file = fdopen(fd, "r");
+    if (!file) {
+        close(fd);
+        return;
+    }
+    unsigned port = 0;
+    if (fscanf(file, "%u %255s", &port, ca_buf) == 2 && port > 0 && port <= 65535) {
+        cfg->test_port = (uint16_t)port;
+        cfg->test_ca = ca_buf;
+    }
+    fclose(file);
+}
+#endif
+
+static int parse_fd_arg(const char *text, int min_val)
+{
+    char *end;
+    errno = 0;
+    long v = strtol(text, &end, 10);
+    if (errno || end == text || *end || v < min_val || v > INT_MAX)
+        return -1;
+    return (int)v;
+}
+
+static int serve_ipc(ota_system *state, bool has_ota, int listen_fd, int lifetime_fd, pid_t client_pid)
+{
+    ota_server_config cfg = {
+        .listen_fd = listen_fd,
+        .stop_fd = -1,
+        .auth = {
+            .allowed_uid = 2100u,
+            .allowed_pid = client_pid,
+            .lifetime_pidfd = lifetime_fd,
+            .allow_root = true,
+            .grant_os_guncelleme = true
+        },
+        .active_slot = has_ota ? state->slot : 'A',
+        .esp_path = ESP,
+        .cache_path = CACHE,
+        .lock_path = "/run/nopen-ota/guncelleme-kilidi",
+        .key_path = KEY,
+        .on_reboot = trigger_reboot
+    };
+    snprintf(cfg.current_version, sizeof(cfg.current_version), "%s",
+             has_ota && state->version[0] ? state->version : "1.0.0");
+    if (mkdir_private("/run/nopen-ota", 0, 0700) == 0 && !has_ota) {
+        (void)mkdir_private("/run/nopen-ota/cache", 0, 0700);
+        cfg.cache_path = "/run/nopen-ota/cache";
+    }
+    if (has_ota && find_partitions(state) == 0 && access(ESP "/loader/entries", R_OK) == 0) {
+        cfg.ota_mounted = true;
+        cfg.active_dev = state->device[state->slot == 'A' ? A : B];
+        cfg.passive_dev = state->device[state->slot == 'A' ? B : A];
+    }
+#ifdef NOPEN_OTA_TEST
+    char ca_buf[256] = {0};
+    load_test_feed(&cfg, ca_buf);
+#endif
+    fprintf(stderr, "nopen-ota: IPC broker ready slot=%c version=%s mounted=%d client=%ld\n",
+            cfg.active_slot, cfg.current_version, cfg.ota_mounted ? 1 : 0, (long)client_pid);
+    int rc = ota_server_run(&cfg);
+    close(listen_fd);
+    close(lifetime_fd);
+    return rc != 0;
+}
+
 int main(int argc, char **argv)
 {
     ota_system state = {0};
-    if (geteuid() != 0 || !boot_options(&state))
+    if (geteuid() != 0)
+        return 1;
+    bool has_ota = boot_options(&state);
+    if (argc == 5 && !strcmp(argv[1], "serve")) {
+        int listen_fd = parse_fd_arg(argv[2], 3);
+        int lifetime_fd = parse_fd_arg(argv[3], 3);
+        int client_pid = parse_fd_arg(argv[4], 2);
+        if (listen_fd < 0 || lifetime_fd < 0 || client_pid < 2)
+            return 1;
+        return serve_ipc(&state, has_ota, listen_fd, lifetime_fd, (pid_t)client_pid);
+    }
+    if (!has_ota)
         return 1;
     if (argc == 2 && !strcmp(argv[0], "/sbin/nopen-ota-dhcp"))
         return ota_dhcp_lease(argv[1]);

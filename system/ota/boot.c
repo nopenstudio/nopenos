@@ -215,10 +215,13 @@ static int get_entries(int dir, boot_entry entries[4], size_t *count)
     return result;
 }
 
-static int entry_write(int dir, char slot, uint64_t order, const char *version)
+static int entry_write_kind(int dir, char slot, uint64_t order, const char *version, bool trial)
 {
     char filename[32], data[640];
-    snprintf(filename, sizeof(filename), "nopen-%c+2.conf", low(slot));
+    if (trial)
+        snprintf(filename, sizeof(filename), "nopen-%c+2.conf", low(slot));
+    else
+        snprintf(filename, sizeof(filename), "nopen-%c.conf", low(slot));
     int length = snprintf(data, sizeof(data),
         "title NopenOS %s · Yuva %c\nsort-key nopenos\nversion %016" PRIu64 "\n"
         "linux /nopen/%c/vmlinuz-zen\ninitrd /nopen/%c/initramfs\n"
@@ -235,7 +238,7 @@ static int entry_write(int dir, char slot, uint64_t order, const char *version)
 
 static npa_status prepare(nopen_api_ctx_t *ctx, EVP_PKEY *key, const ota_manifest *m,
                           int image, int active, int passive, int entries_dir, int slot_dir,
-                          char slot, const char *running)
+                          char slot, const char *running, ota_progress progress, void *user)
 {
     boot_entry entries[4];
     size_t count = 0;
@@ -266,7 +269,7 @@ static npa_status prepare(nopen_api_ctx_t *ctx, EVP_PKEY *key, const ota_manifes
     if (sync_dir(entries_dir))
         return NPA_IO;
 
-    status = ota_stage(ctx, key, m, image, active, passive);
+    status = ota_stage_progress(ctx, key, m, image, active, passive, progress, user);
     if (status != NPA_OK)
         return status;
     int rc = copy_asset(ctx, passive, 24, kernel, slot_dir, ".kernel-new", "vmlinuz-zen");
@@ -276,14 +279,15 @@ static npa_status prepare(nopen_api_ctx_t *ctx, EVP_PKEY *key, const ota_manifes
         return NPA_CANCELLED;
     if (rc)
         return NPA_IO;
-    if (entry_write(entries_dir, slot == 'A' ? 'B' : 'A', order + 1, m->version))
+    if (entry_write_kind(entries_dir, slot == 'A' ? 'B' : 'A', order + 1, m->version, true))
         return NPA_IO;
     return NPA_OK;
 }
 
-npa_status ota_publish_trial(nopen_api_ctx_t *ctx, EVP_PKEY *key, const ota_manifest *m,
-                             int image, int active, int passive, int esp,
-                             char slot, const char *running)
+npa_status ota_publish_trial_progress(nopen_api_ctx_t *ctx, EVP_PKEY *key, const ota_manifest *m,
+                                      int image, int active, int passive, int esp,
+                                      char slot, const char *running,
+                                      ota_progress progress, void *user)
 {
     if (!ctx || !m || !running || !slot_valid(slot))
         return NPA_INVALID;
@@ -291,12 +295,19 @@ npa_status ota_publish_trial(nopen_api_ctx_t *ctx, EVP_PKEY *key, const ota_mani
     int directory = openat(esp, slot == 'A' ? "nopen/b" : "nopen/a",
                           O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
     npa_status status = entries >= 0 && directory >= 0 ?
-        prepare(ctx, key, m, image, active, passive, entries, directory, slot, running) : NPA_IO;
+        prepare(ctx, key, m, image, active, passive, entries, directory, slot, running, progress, user) : NPA_IO;
     if (entries >= 0)
         close(entries);
     if (directory >= 0)
         close(directory);
     return status;
+}
+
+npa_status ota_publish_trial(nopen_api_ctx_t *ctx, EVP_PKEY *key, const ota_manifest *m,
+                             int image, int active, int passive, int esp,
+                             char slot, const char *running)
+{
+    return ota_publish_trial_progress(ctx, key, m, image, active, passive, esp, slot, running, NULL, NULL);
 }
 
 static int confirm_entry(int dir, const boot_entry *trial)
@@ -356,6 +367,84 @@ npa_status ota_commit_trial(int esp, char running_slot, const char *running_vers
         } else if (!stable) {
             status = NPA_NOT_FOUND;
         }
+    }
+    close(dir);
+    return status;
+}
+
+static bool slot_assets_exist(int esp, char slot)
+{
+    char kernel[32], initrd[32];
+    snprintf(kernel, sizeof(kernel), "nopen/%c/vmlinuz-zen", low(slot));
+    snprintf(initrd, sizeof(initrd), "nopen/%c/initramfs", low(slot));
+    return faccessat(esp, kernel, R_OK, 0) == 0 && faccessat(esp, initrd, R_OK, 0) == 0;
+}
+
+npa_status ota_inspect_slots(int esp, char running_slot, const char *running_version,
+                             ota_slot_state *out)
+{
+    if (!slot_valid(running_slot) || !running_version || !out)
+        return NPA_INVALID;
+    memset(out, 0, sizeof(*out));
+    out->active_slot = running_slot;
+    out->passive_slot = running_slot == 'A' ? 'B' : 'A';
+    int dir = openat(esp, "loader/entries", O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+    if (dir < 0)
+        return NPA_IO;
+    boot_entry entries[4];
+    size_t count = 0;
+    npa_status status = get_entries(dir, entries, &count) ? NPA_IO : NPA_OK;
+    close(dir);
+    if (status != NPA_OK)
+        return status;
+    bool passive_assets = slot_assets_exist(esp, out->passive_slot);
+    for (size_t i = 0; i < count; ++i) {
+        const boot_entry *entry = &entries[i];
+        if (entry->slot == running_slot) {
+            if (!entry->trial && !strcmp(entry->version, running_version))
+                out->active_healthy = true;
+        } else {
+            if (!entry->trial && passive_assets) {
+                out->passive_has_rollback = true;
+                snprintf(out->passive_version, sizeof(out->passive_version), "%s", entry->version);
+            } else if (entry->trial) {
+                out->passive_has_trial = true;
+                if (!out->passive_version[0])
+                    snprintf(out->passive_version, sizeof(out->passive_version), "%s", entry->version);
+            }
+        }
+    }
+    return NPA_OK;
+}
+
+npa_status ota_rollback_slot(int esp, char running_slot, const char *running_version)
+{
+    if (!slot_valid(running_slot) || !running_version)
+        return NPA_INVALID;
+    char passive = running_slot == 'A' ? 'B' : 'A';
+    if (!slot_assets_exist(esp, passive))
+        return NPA_NOT_FOUND;
+    int dir = openat(esp, "loader/entries", O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+    if (dir < 0)
+        return NPA_IO;
+    boot_entry entries[4];
+    const boot_entry *target = NULL;
+    size_t count = 0;
+    uint64_t max_order = 0;
+    npa_status status = get_entries(dir, entries, &count) ? NPA_IO : NPA_OK;
+    for (size_t i = 0; status == NPA_OK && i < count; ++i) {
+        if (entries[i].order > max_order)
+            max_order = entries[i].order;
+        if (entries[i].slot == passive && !entries[i].trial)
+            target = &entries[i];
+    }
+    if (status == NPA_OK) {
+        if (!target)
+            status = NPA_NOT_FOUND;
+        else if (max_order == 9999999999999999)
+            status = NPA_LIMIT;
+        else if (entry_write_kind(dir, passive, max_order + 1, target->version, false))
+            status = NPA_IO;
     }
     close(dir);
     return status;

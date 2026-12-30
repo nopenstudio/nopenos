@@ -8,6 +8,7 @@ from pathlib import Path
 import re
 import shutil
 import stat
+import subprocess
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
@@ -21,7 +22,7 @@ def modules(base, wanted):
         for source, needed in [line.split(":", 1)]
     }
     normalized = {
-        re.sub(r"\.ko(?:\.xz)?$", "", Path(source).name).replace("-", "_"): source
+        re.sub(r"\.ko(?:\.(?:xz|zst))?$", "", Path(source).name).replace("-", "_"): source
         for source in dependencies
     }
     builtins = {
@@ -43,7 +44,16 @@ def modules(base, wanted):
             raise ValueError(f"kernel module unavailable: {name}")
     for source in selected:
         path = base / source
-        yield path.name.removesuffix(".xz"), lzma.decompress(path.read_bytes()) if path.suffix == ".xz" else path.read_bytes()
+        if path.suffix == ".xz":
+            raw = lzma.decompress(path.read_bytes())
+            name = path.name.removesuffix(".xz")
+        elif path.suffix == ".zst":
+            raw = subprocess.run(["zstd", "-dc", str(path)], check=True, capture_output=True).stdout
+            name = path.name.removesuffix(".zst")
+        else:
+            raw = path.read_bytes()
+            name = path.name
+        yield name, raw
 
 
 def pack(args):
@@ -60,7 +70,7 @@ def pack(args):
     entries = [(name, stat.S_IFDIR | 0o755, b"", 0, 0) for name in directories]
     entries.extend((name, stat.S_IFREG | mode, path.read_bytes(), 0, 0) for name, path, mode in files)
     entries.append(("sbin/nopen-ota-dhcp", stat.S_IFLNK | 0o777, b"nopen-ota", 0, 0))
-    optional = ("virtio_blk", "virtio_net", "ahci", "nvme", "crc32c_generic")
+    optional = ("virtio_blk", "virtio_net", "ahci", "nvme", "crc32c_generic", "nls_iso8859_1")
     filesystem = ("ext4", "nls_ascii", "nls_cp437", "nls_utf8", "vfat")
     wanted = [(name, False) for name in optional]
     wanted.extend((name, True) for name in (*filesystem, *args.module))

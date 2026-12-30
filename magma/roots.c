@@ -48,6 +48,43 @@ static int directory(const char *path, uid_t owner, gid_t group, mode_t mode)
     return result;
 }
 
+/* NOPEN_DATA bağlandığında standart Türkçe klasörler kullanıcının ev klasöründe hazırlanır. */
+static int user_folders(void)
+{
+    static const char *const names[] = {"Belgeler", "Fotoğraflar", "İndirilenler", "Müzik", "Videolar"};
+    int home = open(KABUK_ORBIT_HOME, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+    if (home < 0)
+        return -errno;
+    int result = 0;
+    for (unsigned i = 0; i < sizeof(names) / sizeof(*names); ++i) {
+        if (mkdirat(home, names[i], 0700) < 0 && errno != EEXIST) {
+            if (!result)
+                result = -errno;
+            continue;
+        }
+        int fd = openat(home, names[i], O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+        if (fd < 0) {
+            if (!result)
+                result = -errno;
+            continue;
+        }
+        struct stat info;
+        if (fstat(fd, &info) < 0) {
+            if (!result)
+                result = -errno;
+        } else if (info.st_uid != 0 && info.st_uid != MAGMA_SHELL_USER) {
+            if (!result)
+                result = -EPERM;
+        } else if (fchown(fd, MAGMA_SHELL_USER, MAGMA_SHELL_USER) < 0 || fchmod(fd, 0700) < 0) {
+            if (!result)
+                result = -errno;
+        }
+        close(fd);
+    }
+    close(home);
+    return result;
+}
+
 int magma_prepare_kabuk(void)
 {
     int result = directory(KABUK_ROOT, 0, MAGMA_GROUP, 0755);
@@ -68,6 +105,8 @@ int magma_prepare_kabuk(void)
         errno != EEXIST)
         return -errno;
     result = directory(KABUK_ORBIT_HOME, MAGMA_SHELL_USER, MAGMA_SHELL_USER, 0700);
+    if (!result)
+        (void)user_folders(); /* en iyi çaba: gezgin klasörleri istek üzerine de hazırlar */
     return result < 0 ? result : readonly(KABUK_COMMON, MS_NOSUID | MS_NODEV | MS_NOEXEC);
 }
 

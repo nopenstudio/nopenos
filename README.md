@@ -106,3 +106,7 @@ Linux DRM/KMS, yerel NPI protokolü ve NopenUI Vulkan istemcisiyle çalışan gr
 - [Arşivlenen altı üretim betiği](docs/nopdroid/scripts/README.md)
 - [Nopen Android · NA-004-R2 R3–R5-A güncel checkpoint](docs/android/NA-004-R2/R3-R5A-CHECKPOINT.md)
 - [NA-004-R2 tarihsel checkpoint](docs/android/NA-004-R2/CHECKPOINT.md)
+
+## Lisans
+
+NopenOS proje kaynakları [Apache-2.0](LICENSE) ile lisanslanır. İmaja eklenen Linux çekirdeği, BusyBox, çalışma kitaplıkları ve diğer üçüncü taraf bileşenleri kendi lisansları kapsamındadır. [Telif bildirimi](NOTICE) · [Unicode lisansı](api/v1/UNICODE-LICENSE.txt)

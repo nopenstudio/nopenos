@@ -219,7 +219,7 @@ static pid_t start_nopenium(const sigset_t *previous, int health_fd, bool data_m
         }
         if (data_mounted &&
             (setenv("NOPENIUM_NOTES_FILE", KABUK_ORBIT_HOME "/notes.db", 1) < 0 ||
-             setenv("NOPENIUM_DATA_PATH", KABUK_USERS, 1) < 0))
+             setenv("NOPENIUM_DATA_PATH", KABUK_ROOT, 1) < 0))
             _exit(125);
         if (setenv("NOPENIUM_SCALE", scale, 1) < 0)
             _exit(125);

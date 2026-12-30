@@ -189,7 +189,7 @@ nopenium: nopenium-client $(BUILD_DIR)/nopenium-server
 $(BUILD_DIR)/npi-protocol.o: nopenium/protocol.c include/nopenos/nopenium.h | $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) -D_GNU_SOURCE -Iinclude $(WARNINGS) $(CFLAGS) -c $< -o "$@"
 
-$(BUILD_DIR)/libnopenium.a: $(BUILD_DIR)/magma-orbit.o $(BUILD_DIR)/magma-ota-ipc.o $(ADMIN_OBJECTS)
+$(BUILD_DIR)/libnopenium.a: $(BUILD_DIR)/magma-orbit.o $(BUILD_DIR)/magma-ota-ipc.o $(BUILD_DIR)/magma-files.o $(ADMIN_OBJECTS)
 	$(AR) rcs "$@" $^
 
 CURSOR_SOURCES = nopenium/cursor.c nopenium/cursor_policy.c nopenium/cursor_theme.c nopenium/ncp.c
@@ -215,6 +215,23 @@ nopenium-image: all
 
 $(BUILD_DIR)/magma-orbit.o: magma/orbit.c include/nopenos/orbit.h | $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) -D_GNU_SOURCE -Iinclude $(WARNINGS) $(CFLAGS) -c $< -o "$@"
+
+$(BUILD_DIR)/magma-files.o: magma/files.c include/nopenos/files.h | $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) -D_GNU_SOURCE -Iinclude $(WARNINGS) $(CFLAGS) -c $< -o "$@"
+
+.PHONY: files-test files-sanitize
+files-test: $(BUILD_DIR)/files-test
+	"$<"
+
+files-sanitize: $(BUILD_DIR)/files-test-sanitize
+	ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1 "$<"
+
+$(BUILD_DIR)/files-test: tests/files.c magma/files.c include/nopenos/files.h | $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) -D_GNU_SOURCE -Iinclude $(WARNINGS) $(CFLAGS) -UNDEBUG tests/files.c magma/files.c -o "$@"
+
+$(BUILD_DIR)/files-test-sanitize: tests/files.c magma/files.c include/nopenos/files.h | $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) -D_GNU_SOURCE -Iinclude $(WARNINGS) -UNDEBUG -O1 -g -fno-omit-frame-pointer \
+		-fsanitize=address,undefined -fno-sanitize-recover=undefined tests/files.c magma/files.c -o "$@"
 
 $(BUILD_DIR)/magma-ota-ipc.o: magma/ota_ipc.c include/nopenos/ota_ipc.h | $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) -D_GNU_SOURCE -Iinclude $(WARNINGS) $(CFLAGS) -c $< -o "$@"

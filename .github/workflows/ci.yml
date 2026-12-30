@@ -31,6 +31,8 @@ jobs:
         run: make api1-test api1-sanitize api2-test api2-sanitize api35-test api35-sanitize
       - name: Run API 4 isolation and sanitizers
         run: make api4-test api4-sanitize
+      - name: Verify the safe file browser layer (path traversal, symlink escape)
+        run: make files-test files-sanitize
       - name: Verify the NCP2 cursor package
         run: make test-cursor
       - name: Run OTA verification, disk safety and manifest gates

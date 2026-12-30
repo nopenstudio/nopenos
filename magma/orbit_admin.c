@@ -802,9 +802,9 @@ static void start_perm_broker(pid_t graphics_client, pid_t broker)
             .ui_uid = SHELL_UID,
             .ui_pid = graphics_client,
             .ui_lifetime_pidfd = lifetime,
-            .kaptan_uid = 0,
-            .kaptan_pid = 0,
-            .kaptan_lifetime_pidfd = -1,
+            .kaptan_uid = SHELL_UID,
+            .kaptan_pid = graphics_client,
+            .kaptan_lifetime_pidfd = lifetime,
             .allow_root = true,
             .grant_os_us = true
         };

@@ -1,13 +1,17 @@
 #include "nopenos/orbit.h"
 
+#include <arpa/inet.h>
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <ifaddrs.h>
 #include <inttypes.h>
+#include <net/if.h>
 #include <sched.h>
 #include <signal.h>
 #include <stdio.h>
 #include <string.h>
+#include <sys/stat.h>
 #include <sys/statvfs.h>
 #include <unistd.h>
 
@@ -79,6 +83,94 @@ int magma_orbit_battery_percent(void)
     }
     closedir(power);
     return count ? (int)((sum + count / 2) / count) : MAGMA_ORBIT_UNKNOWN;
+}
+
+static int iface_is_wifi(const char *name)
+{
+    char path[128];
+    struct stat st;
+    int n = snprintf(path, sizeof(path), "/sys/class/net/%s/wireless", name);
+    if (n > 0 && (size_t)n < sizeof(path) && stat(path, &st) == 0)
+        return 1;
+    n = snprintf(path, sizeof(path), "/sys/class/net/%s/phy80211", name);
+    return n > 0 && (size_t)n < sizeof(path) && stat(path, &st) == 0;
+}
+
+int magma_orbit_network_read(magma_orbit_network *out)
+{
+    if (!out)
+        return 0;
+    memset(out, 0, sizeof(*out));
+    snprintf(out->kind, sizeof(out->kind), "Bağlantı yok");
+
+    DIR *net = opendir("/sys/class/net");
+    if (net) {
+        struct dirent *entry;
+        while ((entry = readdir(net))) {
+            if (entry->d_name[0] == '.' || !strcmp(entry->d_name, "lo"))
+                continue;
+            int wifi = iface_is_wifi(entry->d_name);
+            if (wifi)
+                out->has_wifi = 1;
+            int dev = openat(dirfd(net), entry->d_name, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+            if (dev < 0)
+                continue;
+            int up = property_equals(dev, "operstate", "up\n") || property_equals(dev, "carrier", "1\n");
+            close(dev);
+            if (up && (!out->connected || wifi)) {
+                out->connected = 1;
+                out->is_wifi = wifi;
+                snprintf(out->iface, sizeof(out->iface), "%.31s", entry->d_name);
+                snprintf(out->kind, sizeof(out->kind), "%s", wifi ? "Wi-Fi" : "Ethernet");
+            }
+        }
+        closedir(net);
+    }
+
+    struct ifaddrs *ifas = NULL;
+    if (getifaddrs(&ifas) == 0) {
+        for (struct ifaddrs *ifa = ifas; ifa; ifa = ifa->ifa_next) {
+            if (!ifa->ifa_name || !ifa->ifa_addr || !strcmp(ifa->ifa_name, "lo"))
+                continue;
+            if (ifa->ifa_addr->sa_family != AF_INET)
+                continue;
+            if (!(ifa->ifa_flags & IFF_UP))
+                continue;
+            char ipbuf[INET_ADDRSTRLEN] = {0};
+            const struct sockaddr_in *sin = (const struct sockaddr_in *)ifa->ifa_addr;
+            if (!inet_ntop(AF_INET, &sin->sin_addr, ipbuf, sizeof(ipbuf)))
+                continue;
+            int wifi = iface_is_wifi(ifa->ifa_name);
+            if (!out->ip[0] || !strcmp(ifa->ifa_name, out->iface)) {
+                out->connected = 1;
+                if (!out->iface[0]) {
+                    out->is_wifi = wifi;
+                    snprintf(out->iface, sizeof(out->iface), "%.31s", ifa->ifa_name);
+                    snprintf(out->kind, sizeof(out->kind), "%s", wifi ? "Wi-Fi" : "Ethernet");
+                }
+                snprintf(out->ip, sizeof(out->ip), "%s", ipbuf);
+            }
+        }
+        freeifaddrs(ifas);
+    }
+    return out->connected;
+}
+
+int magma_orbit_audio_available(void)
+{
+    DIR *snd = opendir("/dev/snd");
+    if (!snd)
+        return 0;
+    int found = 0;
+    struct dirent *entry;
+    while ((entry = readdir(snd))) {
+        if (!strncmp(entry->d_name, "pcmC", 4) && strchr(entry->d_name, 'p')) {
+            found = 1;
+            break;
+        }
+    }
+    closedir(snd);
+    return found;
 }
 
 static int devices(const char *directory,const char *prefix,const char *attribute)

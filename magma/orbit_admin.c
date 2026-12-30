@@ -3,6 +3,7 @@
 #endif
 #include "nopenos/orbit_admin.h"
 #include "nopenos/ota_ipc.h"
+#include "nopenos/perm.h"
 #include "nopenos/roots.h"
 #include "nopenos/sandbox.h"
 #include "nopenos/nopenium.h"
@@ -760,6 +761,65 @@ static void start_ota_broker(pid_t graphics_client, pid_t broker)
         unlink(MAGMA_OTA_SOCKET);
 }
 
+static void start_perm_broker(pid_t graphics_client, pid_t broker)
+{
+#ifdef SYS_pidfd_open
+    int lifetime = (int)syscall(SYS_pidfd_open, graphics_client, 0);
+#else
+    int lifetime = -1;
+#endif
+    if (lifetime < 0)
+        return;
+    int fd = socket(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0);
+    if (fd < 0) {
+        close(lifetime);
+        return;
+    }
+    struct sockaddr_un perm_addr = {.sun_family = AF_UNIX};
+    snprintf(perm_addr.sun_path, sizeof(perm_addr.sun_path), "%s", MAGMA_PERM_SOCKET);
+    unlink(MAGMA_PERM_SOCKET);
+    mode_t mask = umask(0177);
+    int result = bind(fd, (const struct sockaddr *)&perm_addr, sizeof(perm_addr));
+    umask(mask);
+    if (result < 0 || chown(MAGMA_PERM_SOCKET, 0, SHELL_UID) < 0 ||
+        chmod(MAGMA_PERM_SOCKET, 0660) < 0 || listen(fd, 8) < 0) {
+        close(fd);
+        close(lifetime);
+        unlink(MAGMA_PERM_SOCKET);
+        return;
+    }
+    pid_t child = fork();
+    if (child == 0) {
+        if (prctl(PR_SET_PDEATHSIG, SIGKILL) < 0 || getppid() != broker)
+            _exit(1);
+        close_except_two(fd, lifetime);
+        magma_perm_store store;
+        magma_perm_store_init(&store, KABUK_ROOT);
+        const char *policy_file = KABUK_BRIDGE "/izinler.conf";
+        if (magma_perm_store_load(&store, policy_file) < 0)
+            (void)magma_perm_store_save(&store, policy_file);
+        magma_perm_auth auth = {
+            .ui_uid = SHELL_UID,
+            .ui_pid = graphics_client,
+            .ui_lifetime_pidfd = lifetime,
+            .kaptan_uid = 0,
+            .kaptan_pid = 0,
+            .kaptan_lifetime_pidfd = -1,
+            .allow_root = true,
+            .grant_os_us = true
+        };
+        fprintf(stderr, "nopen-perm: IPC broker ready landlock_abi=%d\n", magma_perm_landlock_abi());
+        magma_perm_serve_loop(fd, lifetime, &store, &auth, policy_file);
+        close(fd);
+        close(lifetime);
+        _exit(0);
+    }
+    close(fd);
+    close(lifetime);
+    if (child < 0)
+        unlink(MAGMA_PERM_SOCKET);
+}
+
 int orbit_admin_start(pid_t graphics_client)
 {
     if (!boot_supervisor() || graphics_client<=1 || private_notes_dir()<0)
@@ -803,5 +863,6 @@ int orbit_admin_start(pid_t graphics_client)
         return -1;
     }
     start_ota_broker(graphics_client, broker);
+    start_perm_broker(graphics_client, broker);
     return 0;
 }

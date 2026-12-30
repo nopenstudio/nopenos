@@ -1,6 +1,6 @@
 # NE-UI-004b · Yerel sunum ve Üs
 
-NopenOS `feat/nopenium-orbit-004b` dalını [NopenEngine'deki eşlenik dalla](https://github.com/nopenstudio/NopenEngine/tree/feat/nopenium-orbit-004b) kullanın. İmaj hazırlama için [Yörünge imajı](orbit.md) geçerlidir.
+Bu kayıt NE-UI-004b yerel sunumu ve Üs davranışını açıklar. Güncel kaynak revizyonları ve imaj hazırlama adımları [Yörünge kılavuzundadır](orbit.md).
 
 ```sh
 make all nopenium test test-nopenium

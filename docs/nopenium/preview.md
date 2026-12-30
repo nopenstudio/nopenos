@@ -15,6 +15,8 @@ flowchart LR
     C -->|odaklı giriş| G
 ```
 
+Bu belge temel NPI önizlemesini açıklar. Güncel Ev ekranı, NCP2 ve belge paketleri için [Yörünge kurulumunu](orbit.md) kullanın.
+
 ## Yerel sözleşme
 
 `include/nopenos/nopenium.h` NPI 1’in C arayüzüdür. Taşıma, her istemciye başlatıcının devrettiği ayrı `AF_UNIX/SOCK_SEQPACKET` tanıtıcısıdır. 64 baytlık her pakette `NPI1` magic’i, sürüm 1, opcode, yüzey kimliği, yapılandırma seri numarası, üç değer ve sıfırla doldurulan 32 baytlık metin alanı vardır. Sayılar little-endian kodlanır. Soket sahipliği oturum yetkisidir. Öngörülebilir kimliklerin yetki olarak kullanımı yoktur.
@@ -36,14 +38,14 @@ Protokol sürümü, boyut, ek tanıtıcılar, istemci rolü ve mesaj alanları d
 
 Gerekenler Linux C11 derleyicisi ve statik libc, GNU Make, Python 3.10+, `libdrm-dev`, `libxkbcommon-dev`, uygun OpenSSL statik geliştirme dosyaları, NopenEngine’in Vulkan ve FreeType bağımlılıkları, BusyBox statik ikilisi, XKB kuralları, font ve seçilen Vulkan ICD’dir. QEMU deneyi için Linux kernel imajı, o çekirdeğin DRM/VirtIO/evdev modülleri ve `qemu-system-x86_64` gerekir.
 
-Depoları kardeş dizinlerde hazırlayın. Bu örnekte dallar NopenOS için `nopenium-native`, NopenEngine için `ui-native` ve NopenScript için `e736e2198b79bcc078555677e192f260cce425d8` revizyonudur.
+Depoları [Yörünge kılavuzundaki eşlenik revizyonlarla](orbit.md#kaynaklar-ve-gereksinimler) kardeş dizinlerde hazırlayın.
 
 ```sh
-cd NopenOS
+cd nopenos
 make nopenium all test-nopenium NOPEN_SCRIPT_DIR=../NopenScript \
   NET_LIBS="$(pkg-config --static --libs openssl)"
 make -C ../NopenEngine BUILD=build/native native \
-  NOPEN_OS=../NopenOS NOPEN_SCRIPT=../NopenScript
+  NOPEN_OS=../nopenos NOPEN_SCRIPT=../NopenScript
 ```
 
 Aşağıdaki örnekte ortam değişkenleri gerçek host dosyalarını gösterir. `NPI_MODULES` dizisi, konuk çekirdeğin modüllerini bağımlılık sırasıyla taşır. Dağıtım çekirdeğinde `modprobe --show-depends virtio_gpu`, `virtio_input` ve `evdev` çıktısını kullanın, ortak girişleri tekilleştirin. Çekirdeğe gömülü sürücüler için modül argümanı gerekmez. Evdev, PCI/VirtIO ve DRM bağımlılıkları çekirdek ve modüller arasında eşleşmelidir.
@@ -60,7 +62,7 @@ python3 tools/stage-nopenium.py --root build/nopenium-root \
   --compose "$COMPOSE_FILE" "${NPI_MODULES[@]}"
 make nopenium-image NOPEN_SCRIPT_DIR=../NopenScript \
   NET_LIBS="$(pkg-config --static --libs openssl)"
-python3 tests/nopenium_qemu.py --kernel "$KERNEL" --image build/nopenium.cpio.gz \
+python3 tests/nopenium_qemu.py --qemu "$(command -v qemu-system-x86_64)" --kernel "$KERNEL" --image build/nopenium.cpio.gz \
   --out build/nopenium-qemu
 ```
 

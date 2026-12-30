@@ -4,6 +4,14 @@
 
 NopenScript v2 kaynak adları ve katı derleme kuralları dil anayasasında tanımlanır. [AGENTS.md](AGENTS.md)
 
+## Masaüstüne ve SDK’ya başlayın
+
+- [Nopenium Yörünge](docs/nopenium/orbit.md) eşlenik kaynak revizyonlarını, 1920×1080 QEMU açılışını, Ev ekranını ve arayüz kitaplığı paketlemesini kapsar.
+- [NopenEngine arayüz kılavuzu](https://github.com/nopenstudio/NopenEngine/blob/main/docs/arayuz-kullanim.md) Ayarlar ve Dosyalar vitrinlerini geliştirici makinesinde çalıştırır.
+- [NopenScript kitaplık kılavuzu](https://github.com/nopenstudio/NopenScript/blob/main/docs/kitaplik-kullanimi.md) `.nbl` üretme, inceleme ve çalışma zamanına bağlama adımlarını gösterir.
+
+API 3.5.x sürüm arşivleri önceki SDK’yı belgeler. API 4, SIPAHI-001, NCP2 ve güncel Ev ekranını birlikte denemek için Yörünge kılavuzundaki eşlenik revizyonları kullanın. [NopenOS Releases](https://github.com/nopenstudio/nopenos/releases)
+
 ## Mimari Kararlar
 
 - [NOS-ARCH-001 · Üç katmanlı NopenOS mimari sözleşmesi](docs/architecture/NOS-ARCH-001.md) — Linux-Zen → Magma → Kabuk; Runtime merkezli ve modüler sistem.
@@ -54,6 +62,7 @@ python3 scripts/ns-style-check.py
 
 # NopenScript ile tam çalışma zamanı ve API 1 / 2A / 3.5 doğrulama
 git clone https://github.com/nopenstudio/NopenScript.git ../NopenScript
+git -C ../NopenScript checkout --detach 4f4545c9e21d5c29c31b86c5668bd8926a364039
 make api1-sdk api2-sdk api35-sdk
 make api1-test api2-test api35-test
 make api1-e2e api2-e2e api35-e2e

@@ -33,6 +33,8 @@ jobs:
         run: make api4-test api4-sanitize
       - name: Verify the safe file browser layer (path traversal, symlink escape)
         run: make files-test files-sanitize
+      - name: Verify SIPAHI-PERM-001 permission engine, Landlock/seccomp enforcement and IPC
+        run: make perm-test perm-sanitize
       - name: Verify the NCP2 cursor package
         run: make test-cursor
       - name: Run OTA verification, disk safety and manifest gates

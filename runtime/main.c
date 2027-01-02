@@ -1,5 +1,6 @@
 #include "app.h"
 #include "nopen_shell_api4.h"
+#include "nopenos/identity.h"
 #include "nopenos/system.h"
 #include "nopenos/roots.h"
 #include "nopenos/sandbox.h"
@@ -332,6 +333,13 @@ static void shut_down(pid_t *boot_app, pid_t nopenium, int signal, uid_t app_uid
 static void init_system(void)
 {
     fprintf(stderr, "nopenruntime: pid=1 api=%" PRIu32 "\n", nopenos_api_version());
+    nopenium_identity identity;
+    if (nopenium_identity_load(&identity) == 0) {
+        fprintf(stderr, "nopenruntime: os=%s version=%s core_api=%s API %s (providers=%" PRIu32
+                " verbs=%" PRIu32 ") arch=%s\n",
+                identity.os_name, identity.os_version, identity.api_name, identity.api_version,
+                identity.api_providers, identity.api_verbs, identity.architecture);
+    }
 
     sigset_t signals, previous;
     if (prepare_signals(&signals, &previous) == -1) {

@@ -1,0 +1,18 @@
+{
+  "policies": {
+    "Preferences": {
+      "general.useragent.override": {
+        "Value": "Mozilla/5.0 (Linux; Nopenium 0.1.0; x86_64; rv:131.0) Gecko/20100101 Firefox/131.0",
+        "Status": "default"
+      },
+      "nopenium.identity.platform": {
+        "Value": "Nopenium",
+        "Status": "locked"
+      },
+      "nopenium.identity.compat_linux": {
+        "Value": false,
+        "Status": "default"
+      }
+    }
+  }
+}

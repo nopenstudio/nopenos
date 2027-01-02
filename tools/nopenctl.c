@@ -1,3 +1,4 @@
+#include "nopenos/identity.h"
 #include "nopenos/system.h"
 #include "nopenos/orbit_admin.h"
 
@@ -20,11 +21,20 @@ static int print_info(void)
     struct nopenos_system_info info;
     int status = nopenos_get_system_info(&info);
     if (status == 0) {
-        printf("api_version=%" PRIu32 "\n"
+        nopenium_identity identity;
+        (void)nopenium_identity_load(&identity);
+        printf("os_name=%s\n"
+               "os_id=%s\n"
+               "os_version=%s\n"
+               "core_api_name=%s\n"
+               "core_api_version=%s\n"
+               "api_version=%" PRIu32 "\n"
                "kernel_release=%s\n"
                "architecture=%s\n"
                "online_cpus=%" PRIu32 "\n"
                "memory_bytes=%" PRIu64 "\n",
+               identity.os_name, identity.os_id, identity.os_version,
+               identity.api_name, identity.api_version,
                nopenos_api_version(), info.kernel_release, info.architecture,
                info.online_cpus, info.memory_bytes);
     }

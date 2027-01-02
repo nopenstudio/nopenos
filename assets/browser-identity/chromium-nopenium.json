@@ -1,0 +1,20 @@
+{
+  "_comment": "Nopenium Chromium/WebView platform kimliği şablonu (NOPENIUM-ID-001). Başlangıç betiği veya derleme yaması /etc/nopenium/browser-identity.conf dosyasını okuyarak mimari ve sürümü doldurur.",
+  "nopenium_identity": {
+    "os_name": "Nopenium",
+    "os_version": "0.1.0",
+    "core_api_name": "NopenOS",
+    "sec_ch_ua_platform": "Nopenium",
+    "sec_ch_ua_platform_version": "0.1.0",
+    "navigator_user_agent_data_platform": "Nopenium",
+    "user_agent_template": "Mozilla/5.0 (Linux; Nopenium ${VERSION}; ${ARCH}) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+    "compat_linux_fallback": {
+      "enabled_by_default": false,
+      "sec_ch_ua_platform": "Linux",
+      "sec_ch_ua_platform_version": "",
+      "user_agent_template": "Mozilla/5.0 (X11; Linux ${ARCH}) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+    }
+  },
+  "UserAgentClientHintsGREASEUpdateEnabled": true,
+  "UserAgentReduction": 0
+}

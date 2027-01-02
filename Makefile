@@ -53,8 +53,14 @@ $(BUILD_DIR):
 $(BUILD_DIR)/system.o: magma/system.c $(API_HEADER) Makefile | $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) -D_GNU_SOURCE -Iinclude $(CFLAGS) $(WARNINGS) -c $< -o "$@"
 
-$(API): $(BUILD_DIR)/system.o
-	$(AR) rcs "$@" "$<"
+$(BUILD_DIR)/magma-identity.o: magma/identity.c include/nopenos/identity.h $(API_HEADER) Makefile | $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) -D_GNU_SOURCE -Iinclude $(CFLAGS) $(WARNINGS) -c $< -o "$@"
+
+$(BUILD_DIR)/magma-browser-identity.o: magma/browser_identity.c include/nopenos/identity.h $(API_HEADER) Makefile | $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) -D_GNU_SOURCE -Iinclude $(CFLAGS) $(WARNINGS) -c $< -o "$@"
+
+$(API): $(BUILD_DIR)/system.o $(BUILD_DIR)/magma-identity.o $(BUILD_DIR)/magma-browser-identity.o
+	$(AR) rcs "$@" $^
 
 $(BUILD_DIR)/nopenctl: tools/nopenctl.c $(API) $(API_HEADER) $(ADMIN_OBJECTS) Makefile
 	$(CC) $(CPPFLAGS) -Iinclude $(CFLAGS) $(WARNINGS) $(LDFLAGS) -static $< $(API) $(ADMIN_OBJECTS) -o "$@"
@@ -285,6 +291,20 @@ $(BUILD_DIR)/sipahi2-test-sanitize: tests/sipahi_core.c $(SIPAHI_CORE_SOURCES) i
 
 $(BUILD_DIR)/sipahi2-guest: tests/sipahi2_guest.c $(SIPAHI_CORE_SOURCES) magma/sandbox.c include/nopenos/sipahi.h include/nopenos/perm.h include/nopenos/sandbox.h | $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) -D_GNU_SOURCE -Iinclude $(WARNINGS) $(CFLAGS) -UNDEBUG -static tests/sipahi2_guest.c $(SIPAHI_CORE_SOURCES) magma/sandbox.c -o "$@"
+
+.PHONY: identity-test identity-sanitize
+identity-test: $(BUILD_DIR)/identity-test
+	"$<"
+
+identity-sanitize: $(BUILD_DIR)/identity-test-sanitize
+	ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1 "$<"
+
+$(BUILD_DIR)/identity-test: tests/identity.c magma/identity.c magma/browser_identity.c magma/system.c include/nopenos/identity.h include/nopenos/system.h | $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) -D_GNU_SOURCE -Iinclude $(WARNINGS) $(CFLAGS) -UNDEBUG tests/identity.c magma/identity.c magma/browser_identity.c magma/system.c -o "$@"
+
+$(BUILD_DIR)/identity-test-sanitize: tests/identity.c magma/identity.c magma/browser_identity.c magma/system.c include/nopenos/identity.h include/nopenos/system.h | $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) -D_GNU_SOURCE -Iinclude $(WARNINGS) $(CFLAGS) -UNDEBUG -O1 -g -fno-omit-frame-pointer \
+		-fsanitize=address,undefined -fno-sanitize-recover=undefined tests/identity.c magma/identity.c magma/browser_identity.c magma/system.c -o "$@"
 
 $(BUILD_DIR)/magma-ota-ipc.o: magma/ota_ipc.c include/nopenos/ota_ipc.h | $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) -D_GNU_SOURCE -Iinclude $(WARNINGS) $(CFLAGS) -c $< -o "$@"

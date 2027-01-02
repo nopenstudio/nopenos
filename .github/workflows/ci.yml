@@ -35,6 +35,8 @@ jobs:
         run: make files-test files-sanitize
       - name: Verify SIPAHI-PERM-001 permission engine, Landlock/seccomp enforcement and IPC
         run: make perm-test perm-sanitize
+      - name: Verify SIPAHI-002-CORE Bekci, X25519 vault, nftables filter, Argon2id PIN and Magma IPC
+        run: make sipahi2-test sipahi2-sanitize
       - name: Verify the NCP2 cursor package
         run: make test-cursor
       - name: Run OTA verification, disk safety and manifest gates

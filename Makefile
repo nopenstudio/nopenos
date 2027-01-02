@@ -10,8 +10,10 @@ API = $(BUILD_DIR)/libnopenos.a
 API_HEADER = include/nopenos/system.h
 ROOTS = magma/roots.c include/nopenos/roots.h
 SANDBOX = magma/sandbox.c include/nopenos/sandbox.h
-ADMIN_OBJECTS = $(BUILD_DIR)/orbit-admin.o $(BUILD_DIR)/magma-sandbox.o $(BUILD_DIR)/magma-perm.o $(BUILD_DIR)/magma-files.o $(BUILD_DIR)/npi-protocol.o
-ADMIN_SOURCES = magma/orbit_admin.c magma/sandbox.c magma/perm.c magma/files.c nopenium/protocol.c
+SIPAHI_CORE_SOURCES = magma/bekci_supervisor.c magma/sipahi_vault_crypto.c magma/sipahi_vault.c magma/sipahi_net_filter.c magma/sipahi_ipc.c
+SIPAHI_CORE_OBJECTS = $(BUILD_DIR)/bekci-supervisor.o $(BUILD_DIR)/sipahi-vault-crypto.o $(BUILD_DIR)/sipahi-vault.o $(BUILD_DIR)/sipahi-net-filter.o $(BUILD_DIR)/sipahi-ipc.o
+ADMIN_OBJECTS = $(BUILD_DIR)/orbit-admin.o $(BUILD_DIR)/magma-sandbox.o $(BUILD_DIR)/magma-perm.o $(BUILD_DIR)/magma-files.o $(SIPAHI_CORE_OBJECTS) $(BUILD_DIR)/npi-protocol.o
+ADMIN_SOURCES = magma/orbit_admin.c magma/sandbox.c magma/perm.c magma/files.c $(SIPAHI_CORE_SOURCES) nopenium/protocol.c
 WARNINGS = -std=c11 -Wall -Wextra -Werror
 NOPEN_RUNTIME = $(NOPEN_SCRIPT_DIR)/Runtime
 VM_SOURCES = $(addprefix $(NOPEN_RUNTIME)/src/,napp_loader.c napp_verifier.c napp_native.c napp_vm.c nopen_embed.c nopen_std_native.c)
@@ -196,9 +198,9 @@ CURSOR_SOURCES = nopenium/cursor.c nopenium/cursor_policy.c nopenium/cursor_them
 CURSOR_HEADERS = nopenium/cursor.h nopenium/cursor_policy.h nopenium/cursor_theme.h nopenium/ncp.h
 CURSOR_CFLAGS ?= $(shell $(PKG_CONFIG) --cflags libpng libzstd)
 CURSOR_LIBS ?= $(shell $(PKG_CONFIG) --libs libpng libzstd) -pthread -lm
-$(BUILD_DIR)/nopenium-server: $(CURSOR_SOURCES) $(CURSOR_HEADERS) nopenium/server.c nopenium/kms.c nopenium/kms.h $(NPI_SOURCES) $(NPI_HEADERS) $(SANDBOX) $(BUILD_DIR)/orbit-admin.o $(BUILD_DIR)/magma-perm.o $(BUILD_DIR)/magma-files.o | $(BUILD_DIR)
+$(BUILD_DIR)/nopenium-server: $(CURSOR_SOURCES) $(CURSOR_HEADERS) nopenium/server.c nopenium/kms.c nopenium/kms.h $(NPI_SOURCES) $(NPI_HEADERS) $(SANDBOX) $(BUILD_DIR)/orbit-admin.o $(BUILD_DIR)/magma-perm.o $(BUILD_DIR)/magma-files.o $(SIPAHI_CORE_OBJECTS) | $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) -D_GNU_SOURCE -Iinclude $(NPI_CFLAGS) $(CURSOR_CFLAGS) $(WARNINGS) $(CFLAGS) $(LDFLAGS) \
-		nopenium/server.c nopenium/kms.c $(NPI_SOURCES) magma/sandbox.c $(BUILD_DIR)/orbit-admin.o $(BUILD_DIR)/magma-perm.o $(BUILD_DIR)/magma-files.o $(CURSOR_SOURCES) $(NPI_LIBS) $(CURSOR_LIBS) -o "$@"
+		nopenium/server.c nopenium/kms.c $(NPI_SOURCES) magma/sandbox.c $(BUILD_DIR)/orbit-admin.o $(BUILD_DIR)/magma-perm.o $(BUILD_DIR)/magma-files.o $(SIPAHI_CORE_OBJECTS) $(CURSOR_SOURCES) $(NPI_LIBS) $(CURSOR_LIBS) -o "$@"
 
 $(BUILD_DIR)/test-nopenium: tests/nopenium.c $(NPI_SOURCES) $(NPI_HEADERS) | $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) -D_GNU_SOURCE -Iinclude -Inopenium $(WARNINGS) $(CFLAGS) $(LDFLAGS) \
@@ -252,10 +254,42 @@ $(BUILD_DIR)/perm-test-sanitize: tests/perm.c magma/perm.c magma/files.c include
 $(BUILD_DIR)/perm-guest: tests/perm.c magma/perm.c magma/files.c include/nopenos/perm.h include/nopenos/files.h include/nopenos/roots.h | $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) -D_GNU_SOURCE -Iinclude $(WARNINGS) $(CFLAGS) -UNDEBUG -static tests/perm.c magma/perm.c magma/files.c -o "$@"
 
+$(BUILD_DIR)/bekci-supervisor.o: magma/bekci_supervisor.c include/nopenos/sipahi.h include/nopenos/perm.h | $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) -D_GNU_SOURCE -Iinclude $(WARNINGS) $(CFLAGS) -c $< -o "$@"
+
+$(BUILD_DIR)/sipahi-vault-crypto.o: magma/sipahi_vault_crypto.c include/nopenos/sipahi.h include/nopenos/perm.h | $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) -D_GNU_SOURCE -Iinclude $(WARNINGS) $(CFLAGS) -c $< -o "$@"
+
+$(BUILD_DIR)/sipahi-vault.o: magma/sipahi_vault.c include/nopenos/sipahi.h include/nopenos/perm.h | $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) -D_GNU_SOURCE -Iinclude $(WARNINGS) $(CFLAGS) -c $< -o "$@"
+
+$(BUILD_DIR)/sipahi-net-filter.o: magma/sipahi_net_filter.c include/nopenos/sipahi.h include/nopenos/perm.h | $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) -D_GNU_SOURCE -Iinclude $(WARNINGS) $(CFLAGS) -c $< -o "$@"
+
+$(BUILD_DIR)/sipahi-ipc.o: magma/sipahi_ipc.c include/nopenos/sipahi.h include/nopenos/perm.h | $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) -D_GNU_SOURCE -Iinclude $(WARNINGS) $(CFLAGS) -c $< -o "$@"
+
+.PHONY: sipahi2-test sipahi2-sanitize
+sipahi2-test: $(BUILD_DIR)/sipahi2-test
+	"$<"
+
+sipahi2-sanitize: $(BUILD_DIR)/sipahi2-test-sanitize
+	ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1 "$<"
+
+$(BUILD_DIR)/sipahi2-test: tests/sipahi_core.c $(SIPAHI_CORE_SOURCES) include/nopenos/sipahi.h include/nopenos/perm.h | $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) -D_GNU_SOURCE -Iinclude $(WARNINGS) $(CFLAGS) -UNDEBUG tests/sipahi_core.c $(SIPAHI_CORE_SOURCES) -o "$@"
+
+$(BUILD_DIR)/sipahi2-test-sanitize: tests/sipahi_core.c $(SIPAHI_CORE_SOURCES) include/nopenos/sipahi.h include/nopenos/perm.h | $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) -D_GNU_SOURCE -Iinclude $(WARNINGS) $(CFLAGS) -UNDEBUG -O1 -g -fno-omit-frame-pointer \
+		-fsanitize=address,undefined -fno-sanitize-recover=undefined tests/sipahi_core.c $(SIPAHI_CORE_SOURCES) -o "$@"
+
+$(BUILD_DIR)/sipahi2-guest: tests/sipahi2_guest.c $(SIPAHI_CORE_SOURCES) magma/sandbox.c include/nopenos/sipahi.h include/nopenos/perm.h include/nopenos/sandbox.h | $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) -D_GNU_SOURCE -Iinclude $(WARNINGS) $(CFLAGS) -UNDEBUG -static tests/sipahi2_guest.c $(SIPAHI_CORE_SOURCES) magma/sandbox.c -o "$@"
+
 $(BUILD_DIR)/magma-ota-ipc.o: magma/ota_ipc.c include/nopenos/ota_ipc.h | $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) -D_GNU_SOURCE -Iinclude $(WARNINGS) $(CFLAGS) -c $< -o "$@"
 
-$(BUILD_DIR)/orbit-admin.o: magma/orbit_admin.c include/nopenos/orbit_admin.h include/nopenos/ota_ipc.h include/nopenos/perm.h include/nopenos/roots.h include/nopenos/sandbox.h include/nopenos/nopenium.h | $(BUILD_DIR)
+$(BUILD_DIR)/orbit-admin.o: magma/orbit_admin.c include/nopenos/orbit_admin.h include/nopenos/ota_ipc.h include/nopenos/perm.h include/nopenos/sipahi.h include/nopenos/roots.h include/nopenos/sandbox.h include/nopenos/nopenium.h | $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) -Iinclude $(WARNINGS) $(CFLAGS) -c $< -o "$@"
 
 

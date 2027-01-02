@@ -6,6 +6,7 @@
 #include "nopenos/perm.h"
 #include "nopenos/roots.h"
 #include "nopenos/sandbox.h"
+#include "nopenos/sipahi.h"
 #include "nopenos/nopenium.h"
 
 #include <errno.h>
@@ -820,6 +821,72 @@ static void start_perm_broker(pid_t graphics_client, pid_t broker)
         unlink(MAGMA_PERM_SOCKET);
 }
 
+static void start_sipahi_broker(pid_t graphics_client, pid_t broker)
+{
+#ifdef SYS_pidfd_open
+    int lifetime = (int)syscall(SYS_pidfd_open, graphics_client, 0);
+#else
+    int lifetime = -1;
+#endif
+    if (lifetime < 0)
+        return;
+    int fd = socket(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0);
+    if (fd < 0) {
+        close(lifetime);
+        return;
+    }
+    struct sockaddr_un sipahi_addr = {.sun_family = AF_UNIX};
+    snprintf(sipahi_addr.sun_path, sizeof(sipahi_addr.sun_path), "%s", SIPAHI_IPC_SOCKET);
+    unlink(SIPAHI_IPC_SOCKET);
+    mode_t mask = umask(0177);
+    int result = bind(fd, (const struct sockaddr *)&sipahi_addr, sizeof(sipahi_addr));
+    umask(mask);
+    if (result < 0 || chown(SIPAHI_IPC_SOCKET, 0, SHELL_UID) < 0 ||
+        chmod(SIPAHI_IPC_SOCKET, 0660) < 0 || listen(fd, 8) < 0) {
+        close(fd);
+        close(lifetime);
+        unlink(SIPAHI_IPC_SOCKET);
+        return;
+    }
+    pid_t child = fork();
+    if (child == 0) {
+        if (prctl(PR_SET_PDEATHSIG, SIGKILL) < 0 || getppid() != broker)
+            _exit(1);
+        close_except_two(fd, lifetime);
+        sipahi_broker_state *state = calloc(1, sizeof(*state));
+        if (!state)
+            _exit(1);
+        sipahi_broker_init(state, MAGMA_APP_UID_FIRST + 100u, SHELL_UID,
+                           "/sys/fs/cgroup/MagmaApps",
+                           KABUK_BRIDGE "/sipahi.state",
+                           KABUK_BRIDGE "/sipahi.audit");
+        if (sipahi_broker_load(state) < 0)
+            (void)sipahi_broker_save(state);
+        sipahi_ipc_auth auth = {
+            .parent_uid = SHELL_UID,
+            .parent_pid = graphics_client,
+            .parent_lifetime_pidfd = lifetime,
+            .bekci_uid = SHELL_UID,
+            .bekci_pid = 0,
+            .bekci_lifetime_pidfd = -1,
+            .child_uid = state->time_policy.child_uid,
+            .allow_root = true
+        };
+        fprintf(stderr, "nopen-sipahi: SIPAHI-002 IPC broker ready dev_mode=%u\n",
+                (unsigned)state->dev_mode);
+        sipahi_ipc_serve_loop(fd, lifetime, state, &auth);
+        sipahi_secure_zero(state, sizeof(*state));
+        free(state);
+        close(fd);
+        close(lifetime);
+        _exit(0);
+    }
+    close(fd);
+    close(lifetime);
+    if (child < 0)
+        unlink(SIPAHI_IPC_SOCKET);
+}
+
 int orbit_admin_start(pid_t graphics_client)
 {
     if (!boot_supervisor() || graphics_client<=1 || private_notes_dir()<0)
@@ -864,5 +931,6 @@ int orbit_admin_start(pid_t graphics_client)
     }
     start_ota_broker(graphics_client, broker);
     start_perm_broker(graphics_client, broker);
+    start_sipahi_broker(graphics_client, broker);
     return 0;
 }
